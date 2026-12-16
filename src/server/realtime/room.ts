@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
 import { PIN_LENGTH, type GameSettings, type Quiz } from '../../shared/game.ts';
-import { Game } from '../game/game.ts';
+import { Game, type Round } from '../game/game.ts';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
@@ -10,7 +10,10 @@ export const monotonicNow = () => performance.timeOrigin + performance.now();
 /** Một phòng đang mở: trận đấu, PIN, token của người chơi và timer. */
 export class Room {
   readonly pin = String(randomInt(10 ** PIN_LENGTH)).padStart(PIN_LENGTH, '0');
+  readonly id = randomUUID();
   readonly game: Game;
+  startedAt: Date | null = null;
+  #savedRound = -1;
   readonly #tokens = new Map<string, string>();
   readonly #onTimer: () => void;
   #timer: NodeJS.Timeout | undefined;
@@ -35,6 +38,18 @@ export class Room {
   kick(playerId: string): void {
     for (const [hash, id] of this.#tokens) if (id === playerId) this.#tokens.delete(hash);
     this.game.removePlayer(playerId);
+  }
+
+  /** Trả về kết quả câu vừa công bố nếu chưa được lấy, để mỗi câu chỉ lưu một lần. */
+  takeRound(): Round | null {
+    const { round } = this.game;
+    if (!round || round.index <= this.#savedRound) return null;
+    this.#savedRound = round.index;
+    return round;
+  }
+
+  get hasSavedRounds(): boolean {
+    return this.#savedRound >= 0;
   }
 
   /** Gọi sau mỗi thay đổi để timer luôn khớp với giai đoạn hiện tại. */

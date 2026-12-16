@@ -36,7 +36,7 @@ const settings: z.ZodType<GameSettings> = z.object({
 const step = z.number().int().nonnegative();
 
 export const hostCommand: z.ZodType<HostCommand> = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('create') }),
+  z.object({ type: z.literal('create'), quizId: id }),
   z.object({ type: z.literal('advance'), step }),
   z.object({ type: z.literal('settings'), settings }),
   z.object({ type: z.literal('pause'), step, paused: z.boolean() }),

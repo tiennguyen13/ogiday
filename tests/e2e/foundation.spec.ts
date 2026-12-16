@@ -25,13 +25,13 @@ test('host đặt mật khẩu, đăng xuất và đăng nhập bằng bàn phí
 
   await password.fill(PASSWORD);
   await password.press('Enter');
-  await expect(heading).toHaveText('Mở phòng chơi');
+  await expect(heading).toHaveText('Bộ câu hỏi');
   await expect(heading).toBeFocused();
   await expectAccessible(page);
   await shot(page, 'home');
 
   await page.reload();
-  await expect(heading).toHaveText('Mở phòng chơi');
+  await expect(heading).toHaveText('Bộ câu hỏi');
 
   await page.getByRole('button', { name: 'Đăng xuất' }).press('Enter');
   await expect(heading).toHaveText('Đăng nhập');
@@ -44,7 +44,7 @@ test('host đặt mật khẩu, đăng xuất và đăng nhập bằng bàn phí
 
   await password.fill(PASSWORD);
   await password.press('Enter');
-  await expect(heading).toHaveText('Mở phòng chơi');
+  await expect(heading).toHaveText('Bộ câu hỏi');
 });
 
 test('trang người chơi vừa màn hình nhỏ và tải nhẹ', async ({ page }) => {

@@ -16,6 +16,12 @@
   const isLast = $derived(view.questionNumber === view.questionCount);
 </script>
 
+{#snippet picture()}
+  {#if view.question?.image}
+    <img src="/media/{view.question.image.id}.webp" alt={view.question.image.alt} />
+  {/if}
+{/snippet}
+
 {#snippet countdown()}
   {#if view.endsAt !== null && view.duration !== null}
     <div class="countdown"><Countdown endsAt={view.endsAt} seconds={view.duration} /></div>
@@ -41,12 +47,14 @@
       <section class="center">
         <p class="eyebrow">Câu {view.questionNumber}/{view.questionCount} · Ô gì đây…</p>
         <h1 {@attach focusOnMount}>{view.question.text}</h1>
+        {@render picture()}
         {@render countdown()}
       </section>
     {:else if view.phase === 'answering' && view.question}
       {@const { question } = view}
       <section class="answering">
         <h1 class="question" {@attach focusOnMount}>{question.text}</h1>
+        {@render picture()}
         {@render countdown()}
         <div class="answers" role="group" aria-label="Đáp án">
           {#each question.options as option, i (option.id)}
@@ -118,8 +126,8 @@
     gap: var(--space-4);
   }
   .answering {
-    display: grid;
-    grid-template-rows: auto auto 1fr auto;
+    display: flex;
+    flex-direction: column;
     gap: var(--space-4);
   }
   .question {
@@ -127,9 +135,18 @@
   }
   /* Ô đáp án chiếm phần dưới màn hình, trong tầm ngón cái. */
   .answers {
+    flex: 1;
     display: grid;
     grid-auto-rows: minmax(5rem, 1fr);
     gap: var(--space-4);
+  }
+  img {
+    inline-size: 100%;
+    block-size: 22dvh;
+    object-fit: contain;
+    border: var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
   }
   .countdown {
     justify-self: stretch;

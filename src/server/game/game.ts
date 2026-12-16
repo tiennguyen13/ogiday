@@ -27,6 +27,21 @@ type Player = {
   result: { correct: boolean; points: number } | null;
 };
 
+/** Kết quả của câu vừa công bố, để lưu lại. */
+export type Round = {
+  index: number;
+  players: {
+    id: string;
+    name: string;
+    score: number;
+    correctMs: number;
+    optionId: string | null;
+    correct: boolean;
+    points: number;
+    ms: number;
+  }[];
+};
+
 export class GameError extends Error {}
 
 type Options = {
@@ -76,6 +91,33 @@ export class Game {
     if (this.#phase === 'answering') return this.#endsAt + GRACE_MS;
     // Không tự chuyển câu khi host vắng mặt.
     return this.#isAutoPhase() && !this.#hostConnected ? null : this.#endsAt;
+  }
+
+  get title(): string {
+    return this.#quiz.title;
+  }
+
+  /** Câu hỏi đúng như được chơi: đã trộn và đã đổi thời gian. Có đáp án đúng, không gửi đi. */
+  get questions(): Question[] {
+    return this.#questions;
+  }
+
+  /** Chỉ có trong `reveal`. */
+  get round(): Round | null {
+    if (this.#phase !== 'reveal') return null;
+    return {
+      index: this.#index,
+      players: [...this.#players.values()].map((p) => ({
+        id: p.id,
+        name: p.name,
+        score: p.score,
+        correctMs: p.correctMs,
+        optionId: p.answer?.optionId ?? null,
+        correct: p.result?.correct ?? false,
+        points: p.result?.points ?? 0,
+        ms: p.answer?.ms ?? 0,
+      })),
+    };
   }
 
   get settings(): GameSettings {
@@ -327,6 +369,7 @@ export class Game {
       kind: q.kind,
       text: q.text,
       options: this.#phase === 'intro' ? [] : q.options.map(({ id, text }) => ({ id, text })),
+      image: q.image,
     };
   }
 

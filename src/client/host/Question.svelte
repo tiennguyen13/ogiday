@@ -4,13 +4,19 @@
   import Countdown from '../ui/Countdown.svelte';
   import Shape from '../ui/Shape.svelte';
 
-  let { game, question }: { game: HostView; question: PublicQuestion } = $props();
+  type Props = {
+    game: HostView;
+    question: PublicQuestion;
+    /** Cấp tiêu đề, để bản xem trước nằm đúng trong trang soạn. */
+    level?: 'h1' | 'h4';
+  };
+  let { game, question, level = 'h1' }: Props = $props();
 </script>
 
 <div class="question">
   <header>
     {#if game.phase === 'intro'}<p>Câu {game.questionNumber} · Ô gì đây…</p>{/if}
-    <h1>{question.text}</h1>
+    <svelte:element this={level} class="title">{question.text}</svelte:element>
   </header>
 
   {#if game.phase === 'intro' && game.endsAt !== null && game.duration !== null}
@@ -28,6 +34,10 @@
     </div>
   {/if}
 
+  <div class={['body', question.image && 'with-image']}>
+  {#if question.image}
+    <img src="/media/{question.image.id}.webp" alt={question.image.alt} />
+  {/if}
   {#if question.options.length > 0}
     <ul>
       {#each question.options as option, i (option.id)}
@@ -46,6 +56,7 @@
       {/each}
     </ul>
   {/if}
+  </div>
 </div>
 
 <style>
@@ -60,12 +71,44 @@
     font-size: var(--text-l);
     font-weight: 600;
   }
+  .title {
+    margin: 0;
+    font: 800 var(--text-2xl) / 1.12 var(--font-display);
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
   .progress {
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
     gap: var(--space-8);
     font-size: var(--text-l);
+  }
+  .body {
+    display: grid;
+    gap: var(--space-6);
+
+    @media (width >= 60rem) {
+      &.with-image:has(ul) {
+        grid-template-columns: 1fr 1fr;
+        align-items: center;
+      }
+      &.with-image ul {
+        grid-template-columns: 1fr;
+        gap: var(--space-4);
+      }
+      &.with-image li {
+        min-block-size: 4.5rem;
+      }
+    }
+  }
+  img {
+    inline-size: 100%;
+    block-size: clamp(12rem, 46dvh, 36rem);
+    object-fit: contain;
+    border: var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
   }
   ul {
     display: grid;

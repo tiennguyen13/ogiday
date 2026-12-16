@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { HostState, Phase } from '../../shared/game.ts';
   import Button from '../ui/Button.svelte';
-  import Dialog from '../ui/Dialog.svelte';
+  import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import Seconds from '../ui/Seconds.svelte';
   import Lobby from './Lobby.svelte';
   import Question from './Question.svelte';
@@ -13,7 +13,7 @@
 
   const game = $derived(state.game);
   const isLast = $derived(game.questionNumber === game.questionCount);
-  let endDialog: Dialog;
+  let endDialog: ConfirmDialog;
   let settingsDialog: Settings;
 
   /** Màn hình đang tự chuyển, hoặc sẽ tự chuyển nếu không bị tạm dừng. */
@@ -114,20 +114,14 @@
   onsave={(settings) => room.send({ type: 'settings', settings })}
 />
 
-<Dialog bind:this={endDialog} title="Kết thúc trận?">
-  <p>Mọi người sẽ rời phòng và không chơi tiếp trận này được.</p>
-  <div class="actions end">
-    <Button variant="plain" onclick={() => endDialog.close()}>Chơi tiếp</Button>
-    <Button
-      onclick={() => {
-        endDialog.close();
-        room.send({ type: 'end' });
-      }}
-    >
-      Kết thúc trận
-    </Button>
-  </div>
-</Dialog>
+<ConfirmDialog
+  bind:this={endDialog}
+  title="Kết thúc trận?"
+  message="Mọi người sẽ rời phòng và không chơi tiếp trận này được."
+  action="Kết thúc trận"
+  cancel="Chơi tiếp"
+  onconfirm={() => room.send({ type: 'end' })}
+/>
 
 <style>
   .stage {
@@ -159,9 +153,6 @@
   .error {
     color: var(--wrong);
     font-weight: 600;
-  }
-  .end {
-    justify-content: end;
   }
   .seconds {
     display: inline-block;

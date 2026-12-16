@@ -1,5 +1,5 @@
-import { devices, expect, test, type Browser, type Locator, type Page } from '@playwright/test';
-import { expectAccessible, shot, signIn, watchProblems } from './host.ts';
+import { expect, type Locator, type Page } from '@playwright/test';
+import { expectAccessible, shot, signIn, test, watchProblems } from './host.ts';
 
 const problems: string[] = [];
 test.beforeEach(() => void (problems.length = 0));
@@ -10,7 +10,11 @@ const heading = (page: Page) => page.getByRole('heading', { level: 1 });
 async function openRoom(page: Page): Promise<{ pin: string; url: string }> {
   watchProblems(page, problems);
   await signIn(page);
-  await page.getByRole('button', { name: 'Mở phòng' }).click();
+  const addSample = page.getByRole('button', { name: 'Thêm bộ mẫu' });
+  const open = page.getByRole('button', { name: 'Mở phòng với Khởi động' }).first();
+  await expect(addSample.or(open)).toBeVisible();
+  if (await addSample.isVisible()) await addSample.click();
+  await open.click();
   await expect(heading(page)).toContainText('Mã PIN');
   const pin = (await page.locator('.pin').textContent()) ?? '';
   const address = await page.locator('.url').textContent();
@@ -18,10 +22,8 @@ async function openRoom(page: Page): Promise<{ pin: string; url: string }> {
 }
 
 /** Mỗi người chơi là một điện thoại riêng, vào qua địa chỉ LAN thật trong mã QR. */
-async function joinAs(browser: Browser, url: string, name: string): Promise<Page> {
-  const phone = browser.browserType().name() === 'webkit' ? 'iPhone 15' : 'Pixel 7';
-  const context = await browser.newContext(devices[phone]);
-  const page = await context.newPage();
+async function joinAs(newPhone: () => Promise<Page>, url: string, name: string): Promise<Page> {
+  const page = await newPhone();
   watchProblems(page, problems);
   await page.goto(url);
   await page.getByLabel('Tên của bạn').fill(name);
@@ -39,16 +41,16 @@ async function configure(host: Page, change: (dialog: Locator) => Promise<void>)
   await expect(dialog).toBeHidden();
 }
 
-test('một host và ba điện thoại chơi hết trận', async ({ page: host, browser }) => {
+test('một host và ba điện thoại chơi hết trận', async ({ page: host, newPhone }) => {
   test.setTimeout(90_000);
   await host.setViewportSize({ width: 1440, height: 900 });
   const { pin, url } = await openRoom(host);
   await configure(host, (dialog) => dialog.getByLabel('Tự chuyển câu').uncheck());
   const main = (name: string) => host.getByRole('contentinfo').getByRole('button', { name });
 
-  const lan = await joinAs(browser, url, 'Lan');
-  const minh = await joinAs(browser, url, 'Minh');
-  const huong = await joinAs(browser, url, 'Hương');
+  const lan = await joinAs(newPhone, url, 'Lan');
+  const minh = await joinAs(newPhone, url, 'Minh');
+  const huong = await joinAs(newPhone, url, 'Hương');
   await expect(host.getByRole('heading', { name: '3 người đã vào' })).toBeVisible();
   await expectAccessible(host);
   await expectAccessible(lan);
@@ -118,17 +120,17 @@ test('một host và ba điện thoại chơi hết trận', async ({ page: host
   await shot(host, 'host-podium');
 
   await main('Đóng phòng').click();
-  await expect(heading(host)).toHaveText('Mở phòng chơi');
+  await expect(heading(host)).toHaveText('Bộ câu hỏi');
   await lan.getByRole('button', { name: 'Vào phòng khác' }).tap();
   await expect(lan.getByLabel('Mã PIN')).toBeVisible();
   expect(pin).toMatch(/^\d{6}$/);
 });
 
-test('tự chuyển câu theo cài đặt, tạm dừng và chạy tiếp', async ({ page: host, browser }) => {
+test('tự chuyển câu theo cài đặt, tạm dừng và chạy tiếp', async ({ page: host, newPhone }) => {
   test.setTimeout(60_000);
   await host.setViewportSize({ width: 1280, height: 720 });
   const { url } = await openRoom(host);
-  const an = await joinAs(browser, url, 'An');
+  const an = await joinAs(newPhone, url, 'An');
   await configure(host, async (dialog) => {
     await dialog.getByLabel('Thời gian trả lời').selectOption({ label: '60 giây' });
     await dialog.getByLabel('Tự chuyển câu').check();
@@ -167,12 +169,12 @@ test('tự chuyển câu theo cài đặt, tạm dừng và chạy tiếp', asyn
 
   await host.getByRole('button', { name: 'Kết thúc trận' }).click();
   await host.getByRole('dialog').getByRole('button', { name: 'Kết thúc trận' }).click();
-  await expect(heading(host)).toHaveText('Mở phòng chơi');
+  await expect(heading(host)).toHaveText('Bộ câu hỏi');
 });
 
-test('mời ra, khóa phòng, sai PIN và kết thúc sớm', async ({ page: host, browser }) => {
+test('mời ra, khóa phòng, sai PIN và kết thúc sớm', async ({ page: host, newPhone }) => {
   const { url } = await openRoom(host);
-  const an = await joinAs(browser, url, 'An');
+  const an = await joinAs(newPhone, url, 'An');
 
   await host.getByRole('button', { name: 'Mời An ra' }).click();
   await expect(an.getByText('Chủ phòng đã mời bạn ra.')).toBeVisible();
@@ -203,16 +205,15 @@ test('mời ra, khóa phòng, sai PIN và kết thúc sớm', async ({ page: hos
   await expect(dialog).toBeHidden();
   await host.getByRole('button', { name: 'Kết thúc trận' }).click();
   await dialog.getByRole('button', { name: 'Kết thúc trận' }).click();
-  await expect(heading(host)).toHaveText('Mở phòng chơi');
+  await expect(heading(host)).toHaveText('Bộ câu hỏi');
 });
 
-test('mất mạng lúc chọn đáp án thì tự gửi khi có mạng lại', async ({ page: host, browser }) => {
+test('mất mạng lúc chọn đáp án thì tự gửi khi có mạng lại', async ({ page: host, newPhone }) => {
   test.setTimeout(60_000);
   const { url } = await openRoom(host);
 
   // Chuyển tiếp WebSocket qua test để cắt được kết nối như khi mất Wi-Fi.
-  const context = await browser.newContext();
-  const page = await context.newPage();
+  const page = await newPhone({ desktop: true });
   let offline = false;
   let cut: () => Promise<void> = async () => undefined;
   await page.routeWebSocket(/socket\.io/, async (ws) => {

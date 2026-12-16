@@ -10,6 +10,7 @@ const question = (id: string, correct = 'a', timeLimit: number | null = 20): Que
   options: ['a', 'b', 'c'].map((o) => ({ id: o, text: `Đáp án ${o}` })),
   correctId: correct,
   timeLimit,
+  image: null,
 });
 const quiz = (...questions: Question[]): Quiz => ({ title: 'Thử', questions });
 

@@ -7,10 +7,12 @@ import type {
   HostServerEvents,
   PlayerClientEvents,
   PlayerServerEvents,
-  Quiz,
 } from '../../shared/game.ts';
 import type { Config } from '../config.ts';
+import { quizProblem } from '../../shared/quiz.ts';
+import { finishGame, saveRound } from '../db/history.ts';
 import type { Db } from '../db/index.ts';
+import { getQuiz } from '../db/quizzes.ts';
 import { GameError } from '../game/game.ts';
 import { hasHostSession } from '../http/auth.ts';
 import { isKnownHost, isLocalRequest, isSameOrigin } from '../http/guards.ts';
@@ -28,7 +30,6 @@ const MAX_EVENTS_PER_SECOND = 20;
 type Options = {
   config: Config;
   db: Db;
-  quiz: Quiz;
   /** Cài đặt ban đầu của phòng đầu tiên; phần thiếu lấy theo mặc định. */
   settings?: Partial<GameSettings>;
   /** Giới hạn số lần nhập sai PIN mỗi phút cho mỗi địa chỉ. */
@@ -37,7 +38,7 @@ type Options = {
 
 export function attachRealtime(
   http: HttpServer,
-  { config, db, quiz, settings = {}, pinAttempts = 10 }: Options,
+  { config, db, settings = {}, pinAttempts = 10 }: Options,
 ) {
   const io = new Server(http, {
     serveClient: false,
@@ -88,9 +89,32 @@ export function attachRealtime(
     hostTimer ??= setTimeout(sendHost, HOST_UPDATE_MS);
   }
 
+  /** Lỗi ghi database không được làm dừng trận đang chơi. */
+  function save(current: Room, write: () => void): void {
+    try {
+      write();
+    } catch (error) {
+      console.error(`Không lưu được kết quả trận ${current.id}:`, error);
+    }
+  }
+
+  /** Gọi sau mỗi lần đổi màn hình. */
   function sendAll(): void {
     sendHost();
     if (!room) return;
+    const current = room;
+    if (current.game.phase === 'intro') current.startedAt ??= new Date();
+    const round = current.takeRound();
+    if (round) {
+      const { id, startedAt, game } = current;
+      save(current, () =>
+        saveRound(
+          db,
+          { id, title: game.title, questions: game.questions, startedAt: startedAt ?? new Date() },
+          round,
+        ),
+      );
+    }
     for (const [id, view] of room.game.playerViews()) socketOf.get(id)?.emit('state', view);
   }
 
@@ -113,8 +137,12 @@ export function attachRealtime(
     }
   }
 
-  function openRoom(): void {
+  function openRoom(quizId: string): void {
     if (room) return;
+    const quiz = getQuiz(db, quizId);
+    if (!quiz) throw new GameError('Không tìm thấy bộ câu hỏi này.');
+    const problem = quizProblem(quiz);
+    if (problem) throw new GameError(problem);
     const next: Room = new Room(quiz, {
       settings: lastSettings,
       onTimer: () => {
@@ -128,6 +156,7 @@ export function attachRealtime(
 
   function closeRoom(current: Room): void {
     current.close();
+    if (current.hasSavedRounds) save(current, () => finishGame(db, current.id));
     if (room !== current) return;
     room = null;
     for (const socket of socketOf.values()) delete socket.data.playerId;
@@ -165,7 +194,7 @@ export function attachRealtime(
           throw new GameError('Bạn cần đăng nhập lại.');
         }
         const command = parse(hostCommand, raw, 'Lệnh không hợp lệ.');
-        if (command.type === 'create') return openRoom();
+        if (command.type === 'create') return openRoom(command.quizId);
         const current = room;
         if (!current) throw new GameError('Chưa có phòng nào mở.');
         change(current, () => {

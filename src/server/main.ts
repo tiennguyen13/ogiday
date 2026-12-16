@@ -3,13 +3,14 @@ import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { openDb } from './db/index.ts';
-import { sampleQuiz } from './game/sample-quiz.ts';
 import { lanAddresses } from './http/network.ts';
+import { removeOrphanImages } from './media.ts';
 import { attachRealtime } from './realtime/index.ts';
 
 const config = loadConfig();
 const db = openDb(config.dataDir);
 const app = createApp(config, db);
+removeOrphanImages(db, config.dataDir).catch((error: unknown) => console.error(error));
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' }, () => {
   console.log(`\n  Trang host:   http://localhost:${config.port}/host`);
@@ -21,7 +22,7 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' 
 });
 
 // serve() trả về http.Server vì không cấu hình HTTP/2.
-const io = attachRealtime(server as Server, { config, db, quiz: sampleQuiz });
+const io = attachRealtime(server as Server, { config, db });
 
 server.on('error', (error: NodeJS.ErrnoException) => {
   if (error.code === 'EADDRINUSE') {

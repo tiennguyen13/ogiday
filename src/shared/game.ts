@@ -6,6 +6,8 @@ export const MAX_PLAYERS = 200;
 
 export type QuestionKind = 'choice' | 'boolean';
 export type Option = { id: string; text: string };
+/** Ảnh nằm ở `/media/<id>.webp`. */
+export type QuestionImage = { id: string; alt: string };
 
 export type Question = {
   id: string;
@@ -15,6 +17,7 @@ export type Question = {
   correctId: string;
   /** Giây. `null` nghĩa là không giới hạn giờ. */
   timeLimit: number | null;
+  image: QuestionImage | null;
 };
 export type Quiz = { title: string; questions: Question[] };
 
@@ -79,6 +82,7 @@ export type PublicQuestion = {
   text: string;
   /** Rỗng trong `intro`. */
   options: Option[];
+  image: QuestionImage | null;
 };
 
 export type RankedPlayer = { id: string; name: string; score: number; rank: number };
@@ -111,7 +115,7 @@ export type PlayerView = Common & {
 export type HostState = { pin: string; joinUrls: string[]; game: HostView };
 
 export type HostCommand =
-  | { type: 'create' }
+  | { type: 'create'; quizId: string }
   | { type: 'advance'; step: number }
   | { type: 'settings'; settings: GameSettings }
   | { type: 'pause'; step: number; paused: boolean }
