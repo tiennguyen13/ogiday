@@ -1,0 +1,44 @@
+# Ô Gì Đây?
+
+Quiz realtime chạy trên máy của bạn. Người chơi vào bằng điện thoại cùng Wi-Fi. Lộ trình nằm trong [PLAN.md](PLAN.md).
+
+**Hiện có:** nền tảng, đăng nhập chủ phòng và bộ giao diện. Chưa tạo hay chơi quiz được.
+
+## Chạy
+
+Cần Node 24.
+
+```sh
+nvm use            # đọc .nvmrc
+corepack enable    # một lần, để có lệnh pnpm trong Node 24
+pnpm install
+pnpm start
+```
+
+Mở http://localhost:3000/host và đặt mật khẩu. Địa chỉ cho người chơi được in ra trong terminal.
+
+## Lệnh
+
+| Lệnh | Việc |
+|---|---|
+| `pnpm start` | Build và chạy |
+| `pnpm dev` | Phát triển: http://localhost:5173, bộ giao diện ở `/kit.html` |
+| `pnpm check` / `pnpm lint` | Kiểm tra type / code |
+| `pnpm test` | Test server |
+| `pnpm test:e2e` | Test trình duyệt; lần đầu chạy `pnpm exec playwright install chromium` |
+| `pnpm db:generate` | Tạo migration sau khi sửa schema |
+| `pnpm reset-password` | Xóa mật khẩu chủ phòng khi quên |
+
+## Cấu hình (biến môi trường)
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `PORT` | `3000` | Cổng |
+| `DATA_DIR` | `data` | Nơi lưu SQLite |
+| `EXTRA_HOSTS` | | Tên máy bổ sung được phép, cách nhau bằng dấu phẩy |
+| `ALLOW_LAN_HOST` | | Đặt `1` để mở trang host từ máy khác. Mật khẩu sẽ đi qua Wi-Fi không mã hóa |
+
+## Không vào được từ điện thoại?
+
+- Cho phép Node nhận kết nối khi macOS hỏi, hoặc trong System Settings → Network → Firewall.
+- Wi-Fi khách thường chặn các thiết bị thấy nhau. Hãy thử mạng khác hoặc hotspot.

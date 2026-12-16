@@ -1,0 +1,272 @@
+# Plan: Ô Gì Đây? (quiz realtime chạy local)
+
+Trạng thái: **xong giai đoạn 1** · Cập nhật: 2026-12-16
+
+## 1. Mục tiêu và phạm vi
+
+Host chạy app trên máy tính và chiếu lên màn hình chung. Người chơi dùng điện thoại cùng Wi-Fi, quét QR hoặc nhập PIN để vào.
+
+| Hạng mục | Quyết định |
+|---|---|
+| Người chơi | 50 người mỗi phòng, test tải ở mức 100 |
+| Host | Một host, đăng nhập bằng mật khẩu |
+| Loại câu hỏi | Trắc nghiệm 2-4 đáp án (một đáp án đúng), đúng/sai |
+| Ngôn ngữ | Tiếng Việt |
+| Internet | Không cần khi chạy; font, ảnh, âm thanh đều nằm trong app |
+
+**Chưa làm trong MVP:** nhiều tài khoản, chơi qua internet, team mode, import Excel, AI tạo câu hỏi, thống kê nâng cao, khôi phục trận đang chơi khi server tắt.
+
+## 2. Kiến trúc
+
+```text
+Máy host ── http://localhost:3000/host ──┐
+                                         ├── Node 24: Hono + Socket.IO ── SQLite
+Điện thoại ── http://<IP-LAN>:3000 ──────┘         │                      data/uploads
+                                                   └── Trạng thái trận trong RAM
+```
+
+- Một process Node phục vụ trang web, API và realtime.
+- Frontend có hai entry riêng: **player** (thật nhẹ) và **host** (đầy đủ tính năng).
+- Trận đang chơi nằm trong RAM. Kết quả được ghi vào SQLite sau mỗi câu.
+
+### Phiên bản
+
+Đã đối chiếu yêu cầu engine và peer dependency trên npm ngày 2026-12-16.
+
+| Gói | Phiên bản | Ghi chú |
+|---|---|---|
+| Node | 24 LTS | Máy đã có 24.23.0: `nvm use 24` |
+| TypeScript | **6.0.3** | Không dùng 7.0.2: `svelte-check` yêu cầu 6.x hoặc từ 7.1 |
+| Svelte / Vite | 5.61 / 8.4 | |
+| Hono / node-server | 5.0 / 2.1 | |
+| Socket.IO | 4.8 | Cả server và client |
+| better-sqlite3 / Drizzle | 13.2 / 0.45 | |
+| Zod | 4.6 | Schema dùng chung hai phía |
+| Vitest / Playwright / axe | 5.1 / 1.66 / 4.14 | |
+
+Server chạy TypeScript trực tiếp bằng Node 24, không cần bước build riêng.
+
+### Cấu trúc thư mục
+
+```text
+src/
+  shared/         schema Zod, type của event, hằng số
+  server/
+    main.ts       khởi động, cấu hình mạng
+    http/         auth, quiz, upload, security headers
+    realtime/     socket host và player
+    game/         engine thuần: state machine, tính điểm
+    db/           schema, migration, truy vấn
+  client/
+    player/       nhập PIN, chờ, trả lời, kết quả
+    host/         thư viện quiz, trình soạn, màn hình chiếu
+    ui/           component dùng chung
+    styles/       tokens, base, motion
+tests/            unit, integration, e2e, load
+data/             SQLite và ảnh upload (không commit)
+```
+
+## 3. Luồng game
+
+```text
+lobby → intro (3s) → answering → reveal → leaderboard ─┬→ intro (câu tiếp)
+                                                       └→ podium → ended
+```
+
+Server là nguồn dữ liệu duy nhất. `game/` không phụ thuộc mạng hay database, và nhận đồng hồ từ bên ngoài để test được.
+
+### Luật
+
+- **Điểm:** trả lời đúng nhận `round(1000 × (1 − t / T / 2))`, tức từ 1000 xuống 500. Sai hoặc không trả lời được 0.
+- **Thời gian `t`:** tính theo lúc server nhận đáp án. Không tin giờ do client gửi.
+- **Hết câu:** khi hết giờ, khi mọi người đang kết nối đã trả lời, hoặc khi host bỏ qua.
+- **Trả lời:** một lần mỗi câu. Gửi lại do mạng chập chờn không bị tính hai lần.
+- **Đồng điểm:** tổng thời gian trả lời đúng ngắn hơn xếp trên.
+- **Mất kết nối:** người chơi giữ nguyên điểm và vào lại bằng token phiên.
+- **Host mất kết nối:** câu hiện tại chạy hết giờ, sau đó trận chờ host quay lại.
+
+### Event Socket.IO
+
+| Hướng | Event | Nội dung |
+|---|---|---|
+| Player → server | `player:join` | PIN, nickname hoặc token phiên |
+| Player → server | `player:answer` | ID câu, ID đáp án; có ack |
+| Host → server | `host:command` | start, next, skip, kick, lock, end |
+| Server → tất cả | `game:state` | Snapshot theo vai trò, kèm số phiên bản |
+| Server → host | `game:progress` | Số người đã trả lời, gộp tối đa 10 lần/giây |
+| Server → player | `player:result` | Đúng/sai, điểm, thứ hạng của riêng người đó |
+
+Khi kết nối lại, client nhận một snapshot đầy đủ thay vì phát lại các event cũ. Snapshot trong `intro` và `answering` **không chứa đáp án đúng**.
+
+### Dữ liệu
+
+- `quizzes`, `questions`, `options`, `media`
+- `games`, `game_players`, `game_answers`
+- `host_credentials`, `host_sessions`
+
+Mỗi trận lưu một bản sao của quiz, nên sửa quiz sau đó không làm sai lịch sử.
+
+## 4. Thiết kế giao diện
+
+### Hướng hình ảnh: "In lụa hội chợ"
+
+Nền giấy sáng, viền mực đậm, mảng màu phẳng, bóng đổ cứng và hình khối lớn. Phong cách này đọc rõ trên máy chiếu trong phòng sáng và có nét riêng, không giống Kahoot. Tên app: **Ô Gì Đây?** (repo `ogiday`); "ô" vừa là ô đáp án, vừa là tiếng ngạc nhiên. Logo sẽ chọn sau.
+
+### Màu đáp án
+
+Mỗi đáp án luôn có **màu + hình + chữ**.
+
+| Token | OKLCH | Hình | Tương phản với chữ mực |
+|---|---|---|---|
+| `--coral` | `0.72 0.16 30` | Ngọn lửa | 6.2:1 |
+| `--sun` | `0.86 0.16 90` | Mặt trời | 10.8:1 |
+| `--mint` | `0.79 0.13 165` | Chiếc lá | 9.0:1 |
+| `--sky` | `0.76 0.11 240` | Giọt nước | 7.8:1 |
+| `--paper` | `0.97 0.012 85` | Nền | 15.2:1 |
+| `--ink` | `0.24 0.04 275` | Chữ, viền | |
+
+Bốn màu đáp án chỉ đạt 1.4-2.4:1 so với nền giấy, vì vậy ô đáp án **bắt buộc có viền mực**. Trạng thái đúng/sai có màu riêng (`0.45 0.11 155` và `0.48 0.17 27`) và luôn kèm biểu tượng cùng chữ.
+
+### Chữ và bố cục
+
+- Font tự host, có đủ dấu tiếng Việt: **Bricolage Grotesque** cho tiêu đề, **Be Vietnam Pro** cho nội dung.
+- Cỡ chữ co giãn bằng `clamp()` và container query. Cỡ lớn nhất không quá 2,5 lần cỡ nhỏ nhất để vẫn zoom được.
+- Điện thoại: đáp án chiếm phần lớn màn hình, nằm trong tầm ngón cái, chừa safe area.
+- Máy chiếu: ưu tiên đọc được từ cuối phòng, có chế độ toàn màn hình.
+
+### Màn hình
+
+| Player | Host |
+|---|---|
+| Nhập PIN và nickname | Thiết lập mật khẩu, đăng nhập |
+| Phòng chờ | Thư viện quiz |
+| Chuẩn bị câu hỏi | Trình soạn quiz |
+| Trả lời | Phòng chờ: QR, PIN, danh sách người chơi |
+| Đã gửi đáp án | Câu hỏi, đồng hồ, số người đã trả lời |
+| Đúng/sai, điểm, hạng | Phân bố đáp án, bảng xếp hạng |
+| Kết quả chung cuộc | Podium |
+
+Mỗi màn hình có đủ trạng thái loading, lỗi, trống và mất kết nối.
+
+### Chuyển động
+
+| Khoảnh khắc | Kỹ thuật |
+|---|---|
+| Đổi màn hình trên host | View Transitions |
+| Bảng xếp hạng đổi chỗ | Di chuyển node DOM sẵn có + View Transitions |
+| Chạm đáp án | Nút lún xuống ngay, không chờ server |
+| Đồng hồ | Animation `transform`, đồng bộ theo giờ server |
+| Podium | Canvas cho pháo giấy |
+
+- Không chạy View Transition cấp trang khi ô đáp án xuất hiện trên điện thoại, vì nó **chặn thao tác chạm** trong lúc chạy.
+- Với `prefers-reduced-motion`, bỏ di chuyển và pháo giấy, giữ đổi màu.
+- Không nháy quá 3 lần/giây. Âm thanh có nút tắt.
+
+## 5. Tiêu chuẩn
+
+### Modern Web Guidance
+
+Cài skill vào project ở giai đoạn 1 và tra guide trước khi làm từng phần:
+
+| Phần | Guide |
+|---|---|
+| Nền tảng | `html`, `css`, `accessibility`, `performance`, `security` |
+| Màn hình game | `same-document-transitions`, `dynamic-sort`, `motion`, `fluid-scaling` |
+| Trình soạn | `forms`, `drag-and-drop`, `validate-input-after-interaction` |
+| Hộp thoại | `animate-to-from-top-layer`, `light-dismiss-a-dialog` |
+
+API chưa được hỗ trợ rộng, như `moveBefore()`, phải có fallback. Hỗ trợ hai phiên bản chính gần nhất của Chrome, Edge, Firefox và Safari.
+
+### Accessibility: WCAG 2.2 AA
+
+- Chơi và soạn quiz được hoàn toàn bằng bàn phím; kéo thả có thêm nút lên/xuống.
+- Đổi màn hình thì focus chuyển tới tiêu đề mới.
+- Trình đọc màn hình thông báo câu mới và kết quả, không đọc từng giây đồng hồ.
+- Host chỉnh được thời gian mỗi câu, hoặc tắt giới hạn giờ. Khi tắt, mỗi câu đúng được 1000 điểm.
+
+### Hiệu năng
+
+| Chỉ số | Mục tiêu |
+|---|---|
+| JS trang player (gzip) | ≤ 100 KB |
+| Phản hồi khi chạm | ≤ 100 ms |
+| LCP trên điện thoại tầm trung, Wi-Fi | ≤ 1,5 s |
+| Animation | 60fps |
+| Server xử lý một đáp án (p95, 100 người) | ≤ 50 ms |
+
+## 6. Bảo mật
+
+| Rủi ro | Cách xử lý |
+|---|---|
+| Người chơi vào trang quản trị | Trang và API host mặc định chỉ mở từ `localhost`, và vẫn cần mật khẩu |
+| Xem trước đáp án | Không gửi đáp án đúng trước `reveal` |
+| Giả người chơi khác | Token ngẫu nhiên 256 bit, server chỉ lưu hash |
+| Đoán PIN | PIN 6 số, giới hạn số lần thử, host khóa được phòng |
+| Website khác gọi vào app | Kiểm tra `Origin` và danh sách `Host` hợp lệ (chống DNS rebinding) |
+| XSS | Không dùng `{@html}`, CSP chặt, thử Trusted Types |
+| Upload độc hại | Giới hạn 5 MB, kiểm tra nội dung, mã hóa lại sang WebP, không nhận SVG |
+| Spam event | Zod cho mọi event, giới hạn kích thước và tần suất |
+| Lộ mật khẩu | Hash bằng `scrypt`, cookie `HttpOnly` + `SameSite=Strict` |
+
+**Giới hạn đã biết:** điện thoại kết nối bằng HTTP, nên người cùng Wi-Fi có thể nghe lén nickname, token và đáp án. Mật khẩu host không đi qua Wi-Fi khi dùng `localhost`. HTTPS là tùy chọn sau MVP vì điện thoại phải tin cậy chứng chỉ.
+
+## 7. Các giai đoạn
+
+### Giai đoạn 1: Nền tảng
+- [x] pnpm, TypeScript, lint, test, `.nvmrc`
+- [x] Khởi tạo git
+- [x] Cài Modern Web Guidance
+- [x] Hono, Vite, SQLite, migration
+- [x] Mật khẩu host, session, security headers
+- [x] Design tokens, font, component cơ bản
+
+**Xong khi:** một lệnh chạy được app; đăng nhập được ở `localhost`; IP LAN không mở được trang host.
+
+### Giai đoạn 2: Game engine
+- [ ] State machine, tính điểm, xếp hạng
+- [ ] Snapshot riêng cho host và player
+- [ ] Unit test cho luật và trường hợp biên
+
+**Xong khi:** test chạy hết một trận không cần mạng, và chứng minh snapshot không lộ đáp án.
+
+### Giai đoạn 3: Chơi realtime
+- [ ] Tạo phòng, PIN, QR, chọn địa chỉ LAN
+- [ ] Toàn bộ màn hình player và host, dùng quiz mẫu
+- [ ] Đồng bộ giờ, kết nối lại, kick, khóa phòng
+
+**Xong khi:** một host và ba điện thoại thật chơi hết trận; tắt Wi-Fi giữa chừng rồi vào lại vẫn giữ điểm.
+
+**Đây là mốc đầu tiên chơi thử được.**
+
+### Giai đoạn 4: Quản lý quiz
+- [ ] Tạo, sửa, xóa, nhân bản quiz
+- [ ] Sắp xếp câu hỏi, upload ảnh, tự lưu
+- [ ] Xem trước và lịch sử trận
+
+**Xong khi:** tạo quiz có ảnh từ đầu rồi chơi được; thao tác được hoàn toàn bằng bàn phím.
+
+### Giai đoạn 5: Hoàn thiện trải nghiệm
+- [ ] Chuyển cảnh, podium, pháo giấy, âm thanh
+- [ ] Kiểm tra máy chiếu, điện thoại nhỏ, zoom 200%
+- [ ] Reduced motion và trình đọc màn hình
+
+**Xong khi:** đạt mục tiêu ở mục 5, axe không báo lỗi, đã thử VoiceOver.
+
+### Giai đoạn 6: Kiểm tra và đóng gói
+- [ ] E2E trên Chromium, Firefox, WebKit
+- [ ] Test tải 100 người, gồm kết nối lại đồng loạt
+- [ ] Rà soát bảo mật
+- [ ] Docker, backup/restore, README
+
+**Xong khi:** mọi test đạt; người mới cài và mở được phòng chỉ với README.
+
+## 8. Rủi ro
+
+| Rủi ro | Cách giảm |
+|---|---|
+| Wi-Fi công ty/khách chặn các thiết bị thấy nhau | Kiểm tra sớm ở giai đoạn 3; dự phòng bằng hotspot |
+| macOS firewall chặn kết nối | Hướng dẫn trong README |
+| Máy có nhiều IP (VPN, Docker), QR trỏ sai | Host chọn địa chỉ và thử trước |
+| Docker không tự biết IP LAN của máy | Cấu hình qua biến môi trường; khuyên chạy trực tiếp bằng Node |
+| Điện thoại tự khóa màn hình | Tự kết nối lại khi mở máy |
+| CSP hoặc Trusted Types xung đột với Svelte | Bật từ giai đoạn 1 để phát hiện sớm |

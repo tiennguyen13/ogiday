@@ -1,0 +1,62 @@
+@layer base {
+  *,
+  ::before,
+  ::after {
+    box-sizing: border-box;
+  }
+
+  :root {
+    color-scheme: light;
+    accent-color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: var(--text-m) / 1.5 var(--font-body);
+    overflow-wrap: break-word;
+  }
+
+  #app {
+    display: grid;
+    min-block-size: 100dvh;
+  }
+
+  :is(h1, h2, h3, p) {
+    margin: 0;
+  }
+
+  :is(h1, h2, h3) {
+    font-family: var(--font-display);
+    font-weight: 800;
+    line-height: 1.12;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: var(--text-2xl);
+  }
+
+  h2 {
+    font-size: var(--text-xl);
+  }
+
+  p {
+    max-inline-size: 60ch;
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 0.2rem solid var(--ink);
+    outline-offset: 0.2rem;
+  }
+
+  /* Tiêu đề nhận focus bằng script khi đổi màn hình, không phải điều khiển. */
+  [tabindex='-1']:focus {
+    outline: none;
+  }
+}

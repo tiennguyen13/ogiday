@@ -1,0 +1,28 @@
+# Phụ thuộc và bản build
+node_modules/
+dist/
+*.tsbuildinfo
+
+# Dữ liệu chạy app: mật khẩu đã hash, phiên, ảnh upload
+data/
+*.sqlite
+*.sqlite-*
+
+# Bí mật và cấu hình riêng từng máy
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+.claude/settings.local.json
+
+# Kết quả test
+test-results/
+playwright-report/
+coverage/
+
+# Log, hệ điều hành, editor
+*.log
+.DS_Store
+.vscode/
+.idea/
