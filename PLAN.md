@@ -1,6 +1,6 @@
 # Plan: Ô Gì Đây? (quiz realtime chạy local)
 
-Trạng thái: **xong giai đoạn 1** · Cập nhật: 2026-12-16
+Trạng thái: **xong giai đoạn 1 và 2; giai đoạn 3 chờ thử trên điện thoại thật** · Cập nhật: 2026-12-16
 
 ## 1. Mục tiêu và phạm vi
 
@@ -69,9 +69,11 @@ data/             SQLite và ảnh upload (không commit)
 ## 3. Luồng game
 
 ```text
-lobby → intro (3s) → answering → reveal → leaderboard ─┬→ intro (câu tiếp)
-                                                       └→ podium → ended
+lobby → intro (3s) → answering → reveal ─┬→ leaderboard → intro (câu tiếp)
+                                         └→ podium → ended   (sau câu cuối)
 ```
+
+Câu cuối vào thẳng podium để bảng xếp hạng không lộ trước người thắng.
 
 Server là nguồn dữ liệu duy nhất. `game/` không phụ thuộc mạng hay database, và nhận đồng hồ từ bên ngoài để test được.
 
@@ -79,22 +81,27 @@ Server là nguồn dữ liệu duy nhất. `game/` không phụ thuộc mạng h
 
 - **Điểm:** trả lời đúng nhận `round(1000 × (1 − t / T / 2))`, tức từ 1000 xuống 500. Sai hoặc không trả lời được 0.
 - **Thời gian `t`:** tính theo lúc server nhận đáp án. Không tin giờ do client gửi.
-- **Hết câu:** khi hết giờ, khi mọi người đang kết nối đã trả lời, hoặc khi host bỏ qua.
+- **Hết câu:** khi hết giờ, khi mọi người đang kết nối đã trả lời, hoặc khi host bỏ qua. Một người rớt mạng không tự làm câu kết thúc, để họ kịp quay lại.
+- **Bù trễ:** nhận đáp án tới 300 ms sau khi hết giờ, tính như trả lời ở giây cuối.
 - **Trả lời:** một lần mỗi câu. Gửi lại do mạng chập chờn không bị tính hai lần.
+- **Cài đặt trận:** chỉnh ở phòng chờ: thời gian trả lời, đếm ngược trước câu, tự chuyển câu, bảng xếp hạng, trộn câu và đáp án. Chỉ giữ trong RAM, nhớ cho phòng sau tới khi server tắt.
+- **Tự chuyển câu:** mặc định bật: đáp án 6 giây, bảng xếp hạng 5 giây. Host tạm dừng hoặc bấm để đi nhanh hơn. Podium luôn chờ host.
 - **Đồng điểm:** tổng thời gian trả lời đúng ngắn hơn xếp trên.
 - **Mất kết nối:** người chơi giữ nguyên điểm và vào lại bằng token phiên.
-- **Host mất kết nối:** câu hiện tại chạy hết giờ, sau đó trận chờ host quay lại.
+- **Host mất kết nối:** câu hiện tại chạy hết giờ, sau đó trận chờ host quay lại, kể cả khi bật tự chuyển câu.
 
 ### Event Socket.IO
 
 | Hướng | Event | Nội dung |
 |---|---|---|
-| Player → server | `player:join` | PIN, nickname hoặc token phiên |
-| Player → server | `player:answer` | ID câu, ID đáp án; có ack |
-| Host → server | `host:command` | start, next, skip, kick, lock, end |
-| Server → tất cả | `game:state` | Snapshot theo vai trò, kèm số phiên bản |
-| Server → host | `game:progress` | Số người đã trả lời, gộp tối đa 10 lần/giây |
-| Server → player | `player:result` | Đúng/sai, điểm, thứ hạng của riêng người đó |
+| Player → server | `join` | PIN, nickname; trả về token phiên |
+| Player → server | `answer` | ID câu, ID đáp án; có ack |
+| Host → server | `command` | create, settings, advance, pause, lock, kick, end |
+| Server → client | `state` | Toàn bộ trạng thái theo vai trò; gửi cho host tối đa 10 lần/giây |
+| Server → player | `bye` | Phòng hết hạn, bị mời ra, hoặc đã mở ở nơi khác |
+| Cả hai | `clock` | Đồng bộ giờ và kiểm tra kết nối còn sống |
+
+Host dùng namespace `/host`, người chơi dùng `/play`. Chỉ chạy WebSocket. Token vào lại phòng gửi khi bắt tay. `advance` kèm số bước hiện tại để bấm đúp không nhảy hai màn hình.
 
 Khi kết nối lại, client nhận một snapshot đầy đủ thay vì phát lại các event cũ. Snapshot trong `intro` và `answering` **không chứa đáp án đúng**.
 
@@ -223,22 +230,24 @@ API chưa được hỗ trợ rộng, như `moveBefore()`, phải có fallback. 
 **Xong khi:** một lệnh chạy được app; đăng nhập được ở `localhost`; IP LAN không mở được trang host.
 
 ### Giai đoạn 2: Game engine
-- [ ] State machine, tính điểm, xếp hạng
-- [ ] Snapshot riêng cho host và player
-- [ ] Unit test cho luật và trường hợp biên
+- [x] State machine, tính điểm, xếp hạng
+- [x] Snapshot riêng cho host và player
+- [x] Unit test cho luật và trường hợp biên
 
 **Xong khi:** test chạy hết một trận không cần mạng, và chứng minh snapshot không lộ đáp án.
 
 ### Giai đoạn 3: Chơi realtime
-- [ ] Tạo phòng, PIN, QR, chọn địa chỉ LAN
-- [ ] Toàn bộ màn hình player và host, dùng quiz mẫu
-- [ ] Đồng bộ giờ, kết nối lại, kick, khóa phòng
+- [x] Tạo phòng, PIN, QR, chọn địa chỉ LAN
+- [x] Toàn bộ màn hình player và host, dùng quiz mẫu
+- [x] Đồng bộ giờ, kết nối lại, kick, khóa phòng
+- [ ] Chơi thử trên ba điện thoại thật
 
 **Xong khi:** một host và ba điện thoại thật chơi hết trận; tắt Wi-Fi giữa chừng rồi vào lại vẫn giữ điểm.
 
 **Đây là mốc đầu tiên chơi thử được.**
 
 ### Giai đoạn 4: Quản lý quiz
+- [ ] Bảng quiz và trận đấu; ghi kết quả sau mỗi câu
 - [ ] Tạo, sửa, xóa, nhân bản quiz
 - [ ] Sắp xếp câu hỏi, upload ảnh, tự lưu
 - [ ] Xem trước và lịch sử trận

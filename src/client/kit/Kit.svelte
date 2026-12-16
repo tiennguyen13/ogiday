@@ -1,6 +1,6 @@
 <script lang="ts">
   import AnswerTile from '../ui/AnswerTile.svelte';
-  import { ANSWERS } from '../ui/answers.ts';
+  import { ANSWER_COLORS } from '../ui/answers.ts';
   import Button from '../ui/Button.svelte';
   import Panel from '../ui/Panel.svelte';
   import PasswordField from '../ui/PasswordField.svelte';
@@ -17,7 +17,7 @@
   <section>
     <h2>Con sông nào dài nhất Việt Nam tính cả phần ngoài lãnh thổ?</h2>
     <div class="answers">
-      {#each ANSWERS as { color }, i (color)}
+      {#each ANSWER_COLORS as color, i (color)}
         <AnswerTile
           {color}
           label={sample[i] ?? ''}

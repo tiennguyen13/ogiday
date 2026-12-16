@@ -1,8 +1,11 @@
+import type { Server } from 'node:http';
 import { serve } from '@hono/node-server';
 import { createApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { openDb } from './db/index.ts';
+import { sampleQuiz } from './game/sample-quiz.ts';
 import { lanAddresses } from './http/network.ts';
+import { attachRealtime } from './realtime/index.ts';
 
 const config = loadConfig();
 const db = openDb(config.dataDir);
@@ -17,6 +20,9 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' 
   console.log();
 });
 
+// serve() trả về http.Server vì không cấu hình HTTP/2.
+const io = attachRealtime(server as Server, { config, db, quiz: sampleQuiz });
+
 server.on('error', (error: NodeJS.ErrnoException) => {
   if (error.code === 'EADDRINUSE') {
     console.error(`Cổng ${config.port} đang được dùng. Thử: PORT=3001 pnpm start`);
@@ -28,7 +34,8 @@ server.on('error', (error: NodeJS.ErrnoException) => {
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    server.close(() => {
+    // Đóng Socket.IO cũng đóng luôn HTTP server.
+    void io.close().finally(() => {
       db.close();
       process.exit(0);
     });

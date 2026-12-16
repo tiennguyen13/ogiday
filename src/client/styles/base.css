@@ -25,6 +25,11 @@
     min-block-size: 100dvh;
   }
 
+  /* Nút đã có trạng thái nhấn riêng, không cần lớp phủ xanh của trình duyệt. */
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+
   :is(h1, h2, h3, p) {
     margin: 0;
   }
@@ -58,5 +63,16 @@
   /* Tiêu đề nhận focus bằng script khi đổi màn hình, không phải điều khiển. */
   [tabindex='-1']:focus {
     outline: none;
+  }
+}
+
+@layer base {
+  .sr-only {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
