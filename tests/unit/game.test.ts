@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { Game, GRACE_MS } from '../../src/server/game/game.ts';
 import { pointsFor } from '../../src/server/game/scoring.ts';
-import type { Question, Quiz } from '../../src/shared/game.ts';
+import type { GameSettings, Question, Quiz } from '../../src/shared/game.ts';
 
 const question = (id: string, correct = 'a', timeLimit: number | null = 20): Question => ({
   id,
@@ -18,8 +18,16 @@ beforeEach(() => {
   now = 1_000_000;
 });
 
-function create(q: Quiz = quiz(question('1'), question('2'))) {
-  const game = new Game(q, { now: () => now, introMs: 3000 });
+function create(
+  q: Quiz = quiz(question('1'), question('2')),
+  settings: Partial<GameSettings> = {},
+  random?: () => number,
+) {
+  const game = new Game(q, {
+    now: () => now,
+    settings: { autoAdvance: false, ...settings },
+    ...(random && { random }),
+  });
   const wait = (ms: number) => {
     now += ms;
     game.tick();
@@ -212,6 +220,111 @@ describe('người chơi', () => {
     game.answer('z', '1', 'a');
     game.answer('w', '1', 'b');
     expect(['y', 'x', 'z', 'w'].map((id) => view(id).rank)).toEqual([1, 2, 2, 4]);
+  });
+});
+
+describe('cài đặt', () => {
+  it('tự chuyển qua đáp án và bảng xếp hạng, dừng ở podium', () => {
+    const { game, wait, begin } = create(undefined, { autoAdvance: true });
+    begin('x');
+    game.answer('x', '1', 'a');
+    expect(game.hostView()).toMatchObject({ phase: 'reveal', duration: 6 });
+    wait(5999);
+    expect(game.phase).toBe('reveal');
+    wait(1);
+    expect(game.hostView()).toMatchObject({ phase: 'leaderboard', duration: 5 });
+    wait(5000);
+    expect(game.phase).toBe('intro');
+    wait(3000);
+    game.answer('x', '2', 'a');
+    wait(6000);
+    expect(game.phase).toBe('podium');
+    expect(game.timerAt).toBeNull();
+  });
+
+  it('tắt bảng xếp hạng thì sang thẳng câu sau', () => {
+    const { game, next, begin } = create(undefined, { showLeaderboard: false });
+    begin('x');
+    game.answer('x', '1', 'a');
+    next();
+    expect(game.hostView()).toMatchObject({ phase: 'intro', questionNumber: 2 });
+  });
+
+  it('tạm dừng giữ nguyên màn hình, tiếp tục thì đếm lại từ đầu', () => {
+    const { game, wait, begin } = create(undefined, { autoAdvance: true });
+    begin('x');
+    game.setPaused(game.hostView().step, true); // Không có tác dụng khi đang trả lời.
+    expect(game.timerAt).not.toBeNull();
+    game.answer('x', '1', 'a');
+    const { step } = game.hostView();
+    wait(4000);
+    game.setPaused(step - 1, true); // Lệnh cũ.
+    expect(game.timerAt).not.toBeNull();
+    game.setPaused(step, true);
+    wait(60_000);
+    expect(game.phase).toBe('reveal');
+    game.setPaused(step, false);
+    wait(5999);
+    expect(game.phase).toBe('reveal');
+    wait(1);
+    expect(game.phase).toBe('leaderboard');
+  });
+
+  it('không tự chuyển khi host vắng mặt, và đếm lại khi host quay về', () => {
+    const { game, wait, begin } = create(undefined, { autoAdvance: true });
+    begin('x');
+    game.setHostConnected(false);
+    wait(20_000 + GRACE_MS);
+    expect(game.phase).toBe('reveal');
+    wait(60_000);
+    expect(game.phase).toBe('reveal');
+    game.setHostConnected(true);
+    game.tick();
+    expect(game.phase).toBe('reveal');
+    wait(6000);
+    expect(game.phase).toBe('leaderboard');
+  });
+
+  it.each([
+    [10, 10],
+    ['none', null],
+    ['quiz', 20],
+  ] as const)('thời gian trả lời %s cho ra %s giây', (timeLimit, duration) => {
+    const { game, begin } = create(undefined, { timeLimit });
+    begin('x');
+    expect(game.hostView()).toMatchObject({ phase: 'answering', duration });
+  });
+
+  it('đổi thời gian trả lời thì điểm tính theo thời gian mới', () => {
+    const { game, view, wait, begin } = create(undefined, { timeLimit: 10 });
+    begin('x');
+    wait(5000);
+    game.answer('x', '1', 'a');
+    expect(view('x').score).toBe(750);
+  });
+
+  it('trộn câu và đáp án nhưng vẫn chấm đúng, không trộn câu đúng/sai', () => {
+    const yesNo: Question = { ...question('2'), kind: 'boolean' };
+    const settings = { shuffleQuestions: true, shuffleOptions: true };
+    const { game, view, next, wait, begin } = create(quiz(question('1'), yesNo), settings, () => 0);
+    begin('x');
+    const ids = () => view('x').question?.options.map((o) => o.id);
+    expect(view('x').question?.id).toBe('2');
+    expect(ids()).toEqual(['a', 'b', 'c']);
+    game.answer('x', '2', 'a');
+    next();
+    next();
+    wait(3000);
+    expect(view('x').question?.id).toBe('1');
+    expect(ids()).toEqual(['b', 'c', 'a']);
+    game.answer('x', '1', 'a');
+    expect(view('x').result?.correct).toBe(true);
+  });
+
+  it('không đổi được sau khi bắt đầu', () => {
+    const { game, begin } = create();
+    begin('x');
+    expect(() => game.setSettings(game.settings)).toThrow('trước khi bắt đầu');
   });
 });
 

@@ -13,7 +13,14 @@
   const verdict = $derived(
     view.result?.correct ? 'Trúng phóc!' : view.answeredId ? 'Trật lất!' : 'Chưa kịp chốt!',
   );
+  const isLast = $derived(view.questionNumber === view.questionCount);
 </script>
+
+{#snippet countdown()}
+  {#if view.endsAt !== null && view.duration !== null}
+    <div class="countdown"><Countdown endsAt={view.endsAt} seconds={view.duration} /></div>
+  {/if}
+{/snippet}
 
 <main>
   <header>
@@ -34,14 +41,13 @@
       <section class="center">
         <p class="eyebrow">Câu {view.questionNumber}/{view.questionCount} · Ô gì đây…</p>
         <h1 {@attach focusOnMount}>{view.question.text}</h1>
+        {@render countdown()}
       </section>
     {:else if view.phase === 'answering' && view.question}
       {@const { question } = view}
       <section class="answering">
         <h1 class="question" {@attach focusOnMount}>{question.text}</h1>
-        {#if view.endsAt !== null && question.timeLimit !== null}
-          <Countdown endsAt={view.endsAt} seconds={question.timeLimit} />
-        {/if}
+        {@render countdown()}
         <div class="answers" role="group" aria-label="Đáp án">
           {#each question.options as option, i (option.id)}
             <AnswerTile
@@ -68,6 +74,7 @@
         {:else}
           <p>Đáp án đúng: <strong>{view.result.correctText}</strong></p>
         {/if}
+        <p>{isLast ? 'Chờ kết quả chung cuộc…' : 'Chờ câu tiếp theo…'}</p>
       </section>
     {:else if view.phase === 'podium' || view.phase === 'ended'}
       <section class="center">
@@ -83,6 +90,7 @@
         <p class="eyebrow">Sau câu {view.questionNumber}/{view.questionCount}</p>
         <h1 {@attach focusOnMount}>Hạng {view.rank}/{view.playerCount}</h1>
         <p class="big">{number.format(view.score)} điểm</p>
+        <p>Chờ câu tiếp theo…</p>
       </section>
     {/if}
   {/key}
@@ -122,6 +130,9 @@
     display: grid;
     grid-auto-rows: minmax(5rem, 1fr);
     gap: var(--space-4);
+  }
+  .countdown {
+    justify-self: stretch;
   }
   .eyebrow {
     font-weight: 600;

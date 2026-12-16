@@ -28,13 +28,16 @@ export class HostRoom {
     this.#socket.on('state', (state) => (this.state = state));
   }
 
-  async send(command: HostCommand): Promise<void> {
+  /** Trả về true nếu server đã nhận; nếu không thì `error` có lý do. */
+  async send(command: HostCommand): Promise<boolean> {
     this.error = '';
     try {
       const ack = await this.#socket.timeout(5000).emitWithAck('command', command);
       if (!ack.ok) this.error = ack.error;
+      return ack.ok;
     } catch {
       this.error = 'Server chưa phản hồi. Hãy thử lại.';
+      return false;
     }
   }
 

@@ -13,10 +13,14 @@
     <h1>{question.text}</h1>
   </header>
 
+  {#if game.phase === 'intro' && game.endsAt !== null && game.duration !== null}
+    <Countdown endsAt={game.endsAt} seconds={game.duration} />
+  {/if}
+
   {#if game.phase === 'answering'}
     <div class="progress">
-      {#if game.endsAt !== null && question.timeLimit !== null}
-        <Countdown endsAt={game.endsAt} seconds={question.timeLimit} />
+      {#if game.endsAt !== null && game.duration !== null}
+        <Countdown endsAt={game.endsAt} seconds={game.duration} />
       {:else}
         <p>Không giới hạn giờ</p>
       {/if}

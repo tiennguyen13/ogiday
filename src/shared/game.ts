@@ -1,6 +1,5 @@
 /** Kiểu dữ liệu gửi giữa server và client. Không chứa logic. */
 
-export const INTRO_MS = 3000;
 export const NAME_MAX = 20;
 export const PIN_LENGTH = 6;
 export const MAX_PLAYERS = 200;
@@ -19,6 +18,39 @@ export type Question = {
 };
 export type Quiz = { title: string; questions: Question[] };
 
+/** Các mức chọn trong bảng cài đặt, tính bằng giây. */
+export const SETTING_CHOICES = {
+  introSeconds: [3, 5, 10],
+  timeLimit: ['quiz', 10, 20, 30, 60, 'none'],
+  revealSeconds: [3, 6, 10, 20],
+  leaderboardSeconds: [3, 5, 10],
+} as const;
+
+export type GameSettings = {
+  /** Đếm ngược trước khi hiện đáp án để chọn. */
+  introSeconds: number;
+  /** `quiz`: theo từng câu hỏi. `none`: không giới hạn giờ. */
+  timeLimit: number | 'quiz' | 'none';
+  /** Tự sang màn hình kế tiếp sau khi công bố đáp án và sau bảng xếp hạng. */
+  autoAdvance: boolean;
+  revealSeconds: number;
+  leaderboardSeconds: number;
+  showLeaderboard: boolean;
+  shuffleQuestions: boolean;
+  shuffleOptions: boolean;
+};
+
+export const DEFAULT_SETTINGS: GameSettings = {
+  introSeconds: 3,
+  timeLimit: 'quiz',
+  autoAdvance: true,
+  revealSeconds: 6,
+  leaderboardSeconds: 5,
+  showLeaderboard: true,
+  shuffleQuestions: false,
+  shuffleOptions: false,
+};
+
 export type Phase =
   | 'lobby'
   | 'intro'
@@ -36,6 +68,8 @@ type Common = {
   questionCount: number;
   /** Giờ server khi giai đoạn hiện tại kết thúc; null nếu chờ host. */
   endsAt: number | null;
+  /** Độ dài của giai đoạn có đếm ngược, tính bằng giây. */
+  duration: number | null;
 };
 
 /** Câu hỏi như client được thấy. Không bao giờ có đáp án đúng. */
@@ -45,13 +79,13 @@ export type PublicQuestion = {
   text: string;
   /** Rỗng trong `intro`. */
   options: Option[];
-  timeLimit: number | null;
 };
 
 export type RankedPlayer = { id: string; name: string; score: number; rank: number };
 
 export type HostView = Common & {
   title: string;
+  settings: GameSettings;
   locked: boolean;
   players: { id: string; name: string; connected: boolean }[];
   question: PublicQuestion | null;
@@ -79,6 +113,8 @@ export type HostState = { pin: string; joinUrls: string[]; game: HostView };
 export type HostCommand =
   | { type: 'create' }
   | { type: 'advance'; step: number }
+  | { type: 'settings'; settings: GameSettings }
+  | { type: 'pause'; step: number; paused: boolean }
   | { type: 'lock'; locked: boolean }
   | { type: 'kick'; playerId: string }
   | { type: 'end' };

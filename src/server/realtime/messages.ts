@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { NAME_MAX, PIN_LENGTH, type HostCommand } from '../../shared/game.ts';
+import {
+  NAME_MAX,
+  PIN_LENGTH,
+  SETTING_CHOICES,
+  type GameSettings,
+  type HostCommand,
+} from '../../shared/game.ts';
 
 const id = z.string().min(1).max(64);
 
@@ -16,9 +22,24 @@ export const joinMessage = z.object({
 });
 export const answerMessage = z.object({ questionId: id, optionId: id });
 
+const settings: z.ZodType<GameSettings> = z.object({
+  introSeconds: z.literal(SETTING_CHOICES.introSeconds),
+  timeLimit: z.literal(SETTING_CHOICES.timeLimit),
+  autoAdvance: z.boolean(),
+  revealSeconds: z.literal(SETTING_CHOICES.revealSeconds),
+  leaderboardSeconds: z.literal(SETTING_CHOICES.leaderboardSeconds),
+  showLeaderboard: z.boolean(),
+  shuffleQuestions: z.boolean(),
+  shuffleOptions: z.boolean(),
+});
+
+const step = z.number().int().nonnegative();
+
 export const hostCommand: z.ZodType<HostCommand> = z.discriminatedUnion('type', [
   z.object({ type: z.literal('create') }),
-  z.object({ type: z.literal('advance'), step: z.number().int().nonnegative() }),
+  z.object({ type: z.literal('advance'), step }),
+  z.object({ type: z.literal('settings'), settings }),
+  z.object({ type: z.literal('pause'), step, paused: z.boolean() }),
   z.object({ type: z.literal('lock'), locked: z.boolean() }),
   z.object({ type: z.literal('kick'), playerId: id }),
   z.object({ type: z.literal('end') }),

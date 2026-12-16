@@ -84,9 +84,11 @@ Server là nguồn dữ liệu duy nhất. `game/` không phụ thuộc mạng h
 - **Hết câu:** khi hết giờ, khi mọi người đang kết nối đã trả lời, hoặc khi host bỏ qua. Một người rớt mạng không tự làm câu kết thúc, để họ kịp quay lại.
 - **Bù trễ:** nhận đáp án tới 300 ms sau khi hết giờ, tính như trả lời ở giây cuối.
 - **Trả lời:** một lần mỗi câu. Gửi lại do mạng chập chờn không bị tính hai lần.
+- **Cài đặt trận:** chỉnh ở phòng chờ: thời gian trả lời, đếm ngược trước câu, tự chuyển câu, bảng xếp hạng, trộn câu và đáp án. Chỉ giữ trong RAM, nhớ cho phòng sau tới khi server tắt.
+- **Tự chuyển câu:** mặc định bật: đáp án 6 giây, bảng xếp hạng 5 giây. Host tạm dừng hoặc bấm để đi nhanh hơn. Podium luôn chờ host.
 - **Đồng điểm:** tổng thời gian trả lời đúng ngắn hơn xếp trên.
 - **Mất kết nối:** người chơi giữ nguyên điểm và vào lại bằng token phiên.
-- **Host mất kết nối:** câu hiện tại chạy hết giờ, sau đó trận chờ host quay lại.
+- **Host mất kết nối:** câu hiện tại chạy hết giờ, sau đó trận chờ host quay lại, kể cả khi bật tự chuyển câu.
 
 ### Event Socket.IO
 
@@ -94,7 +96,7 @@ Server là nguồn dữ liệu duy nhất. `game/` không phụ thuộc mạng h
 |---|---|---|
 | Player → server | `join` | PIN, nickname; trả về token phiên |
 | Player → server | `answer` | ID câu, ID đáp án; có ack |
-| Host → server | `command` | create, advance, lock, kick, end |
+| Host → server | `command` | create, settings, advance, pause, lock, kick, end |
 | Server → client | `state` | Toàn bộ trạng thái theo vai trò; gửi cho host tối đa 10 lần/giây |
 | Server → player | `bye` | Phòng hết hạn, bị mời ra, hoặc đã mở ở nơi khác |
 | Cả hai | `clock` | Đồng bộ giờ và kiểm tra kết nối còn sống |

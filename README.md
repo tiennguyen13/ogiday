@@ -17,6 +17,8 @@ pnpm start
 
 Mở http://localhost:3000/host và đặt mật khẩu. Bấm **Mở phòng**, rồi cho mọi người quét mã QR bằng điện thoại cùng Wi-Fi.
 
+Trước khi bắt đầu, bấm **Cài đặt** để chỉnh thời gian, đếm ngược, tự chuyển câu và trộn câu hỏi.
+
 ## Lệnh
 
 | Lệnh | Việc |

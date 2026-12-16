@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
-import { PIN_LENGTH, type Quiz } from '../../shared/game.ts';
+import { PIN_LENGTH, type GameSettings, type Quiz } from '../../shared/game.ts';
 import { Game } from '../game/game.ts';
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
@@ -15,9 +15,8 @@ export class Room {
   readonly #onTimer: () => void;
   #timer: NodeJS.Timeout | undefined;
 
-  constructor(quiz: Quiz, options: { introMs?: number; onTimer: () => void }) {
-    const { introMs } = options;
-    this.game = new Game(quiz, { now: monotonicNow, ...(introMs !== undefined && { introMs }) });
+  constructor(quiz: Quiz, options: { settings: Partial<GameSettings>; onTimer: () => void }) {
+    this.game = new Game(quiz, { now: monotonicNow, settings: options.settings });
     this.#onTimer = options.onTimer;
   }
 

@@ -1,6 +1,7 @@
 import {
-  INTRO_MS,
+  DEFAULT_SETTINGS,
   MAX_PLAYERS,
+  type GameSettings,
   type HostView,
   type Phase,
   type PlayerView,
@@ -28,7 +29,12 @@ type Player = {
 
 export class GameError extends Error {}
 
-type Options = { now: () => number; introMs?: number };
+type Options = {
+  now: () => number;
+  settings?: Partial<GameSettings> | undefined;
+  /** Trả về số trong [0, 1). Thay được để test việc trộn. */
+  random?: () => number;
+};
 
 /**
  * Luật chơi của một trận. Không biết gì về mạng, timer hay database: bên ngoài gọi
@@ -41,16 +47,23 @@ export class Game {
   #locked = false;
   #startedAt = 0;
   #endsAt: number | null = null;
+  #durationMs: number | null = null;
+  #hostConnected = true;
+  #settings: GameSettings;
+  /** Câu hỏi sau khi áp dụng cài đặt, chốt lúc bắt đầu trận. */
+  #questions: Question[];
   readonly #players = new Map<string, Player>();
   readonly #quiz: Quiz;
   readonly #now: () => number;
-  readonly #introMs: number;
+  readonly #random: () => number;
 
-  constructor(quiz: Quiz, { now, introMs = INTRO_MS }: Options) {
+  constructor(quiz: Quiz, { now, settings, random = Math.random }: Options) {
     if (quiz.questions.length === 0) throw new GameError('Bộ câu hỏi chưa có câu nào.');
     this.#quiz = quiz;
     this.#now = now;
-    this.#introMs = introMs;
+    this.#random = random;
+    this.#questions = quiz.questions;
+    this.#settings = { ...DEFAULT_SETTINGS, ...settings };
   }
 
   get phase(): Phase {
@@ -60,7 +73,37 @@ export class Game {
   /** Thời điểm cần gọi `tick()`, hoặc null nếu đang chờ host. */
   get timerAt(): number | null {
     if (this.#endsAt === null) return null;
-    return this.#phase === 'answering' ? this.#endsAt + GRACE_MS : this.#endsAt;
+    if (this.#phase === 'answering') return this.#endsAt + GRACE_MS;
+    // Không tự chuyển câu khi host vắng mặt.
+    return this.#isAutoPhase() && !this.#hostConnected ? null : this.#endsAt;
+  }
+
+  get settings(): GameSettings {
+    return this.#settings;
+  }
+
+  // --- Điều khiển của host ---
+
+  setSettings(settings: GameSettings): void {
+    if (this.#phase !== 'lobby') throw new GameError('Chỉ đổi được cài đặt trước khi bắt đầu.');
+    this.#settings = settings;
+  }
+
+  /** Dừng hoặc chạy lại đếm ngược tự chuyển. Bỏ qua nếu `step` đã cũ. */
+  setPaused(step: number, paused: boolean): void {
+    this.tick();
+    if (step !== this.#step || !this.#isAutoPhase() || this.#durationMs === null) return;
+    this.#endsAt = paused ? null : this.#now() + this.#durationMs;
+  }
+
+  setHostConnected(connected: boolean): void {
+    if (connected === this.#hostConnected) return;
+    this.#hostConnected = connected;
+    // Host quay lại sau khi đã quá giờ thì đếm lại, để màn hình không nhảy ngay trước mắt.
+    const expired = this.#endsAt !== null && this.#endsAt <= this.#now();
+    if (connected && expired && this.#isAutoPhase() && this.#durationMs !== null) {
+      this.#endsAt = this.#now() + this.#durationMs;
+    }
   }
 
   // --- Người chơi ---
@@ -130,14 +173,14 @@ export class Game {
     switch (this.#phase) {
       case 'lobby':
         if (this.#players.size === 0) throw new GameError('Cần ít nhất một người chơi.');
+        this.#questions = this.#prepareQuestions();
         return this.#openIntro();
       case 'intro':
         return this.#openAnswering();
       case 'answering':
         return this.#openReveal();
       case 'reveal':
-        // Câu cuối vào thẳng podium, để bảng xếp hạng không lộ trước người thắng.
-        return this.#enter(this.#isLast() ? 'podium' : 'leaderboard');
+        return this.#leaveReveal();
       case 'leaderboard':
         return this.#openIntro();
       case 'podium':
@@ -157,12 +200,53 @@ export class Game {
     if (at === null || this.#now() < at) return;
     if (this.#phase === 'intro') this.#openAnswering();
     else if (this.#phase === 'answering') this.#openReveal();
+    else if (this.#phase === 'reveal') this.#leaveReveal();
+    else if (this.#phase === 'leaderboard') this.#openIntro();
+  }
+
+  #isAutoPhase(): boolean {
+    return this.#phase === 'reveal' || this.#phase === 'leaderboard';
+  }
+
+  /** Thời gian tự chuyển, hoặc null nếu host tự bấm. */
+  #autoMs(seconds: number): number | null {
+    return this.#settings.autoAdvance ? seconds * 1000 : null;
+  }
+
+  #prepareQuestions(): Question[] {
+    const { timeLimit, shuffleQuestions, shuffleOptions } = this.#settings;
+    const questions = this.#quiz.questions.map((q) => ({
+      ...q,
+      // Câu đúng/sai giữ nguyên thứ tự để "Đúng" luôn ở cùng một chỗ.
+      options: shuffleOptions && q.kind === 'choice' ? this.#shuffle(q.options) : q.options,
+      timeLimit: timeLimit === 'quiz' ? q.timeLimit : timeLimit === 'none' ? null : timeLimit,
+    }));
+    return shuffleQuestions ? this.#shuffle(questions) : questions;
+  }
+
+  /** Fisher-Yates trên một bản sao. */
+  #shuffle<T>(items: readonly T[]): T[] {
+    const result = [...items];
+    for (let i = result.length - 1; i > 0; i--) {
+      const j = Math.floor(this.#random() * (i + 1));
+      [result[i], result[j]] = [result[j] as T, result[i] as T];
+    }
+    return result;
+  }
+
+  #leaveReveal(): void {
+    // Câu cuối vào thẳng podium, để bảng xếp hạng không lộ trước người thắng.
+    if (this.#isLast()) this.#enter('podium');
+    else if (this.#settings.showLeaderboard) {
+      this.#enter('leaderboard', this.#autoMs(this.#settings.leaderboardSeconds));
+    } else this.#openIntro();
   }
 
   #enter(phase: Phase, durationMs: number | null = null): void {
     this.#phase = phase;
     this.#step += 1;
     this.#startedAt = this.#now();
+    this.#durationMs = durationMs;
     this.#endsAt = durationMs === null ? null : this.#startedAt + durationMs;
   }
 
@@ -172,7 +256,7 @@ export class Game {
       player.answer = null;
       player.result = null;
     }
-    this.#enter('intro', this.#introMs);
+    this.#enter('intro', this.#settings.introSeconds * 1000);
   }
 
   #openAnswering(): void {
@@ -191,7 +275,7 @@ export class Game {
       player.score += points;
       if (correct) player.correctMs += ms;
     }
-    this.#enter('reveal');
+    this.#enter('reveal', this.#autoMs(this.#settings.revealSeconds));
   }
 
   #closeIfAllAnswered(): void {
@@ -201,11 +285,11 @@ export class Game {
   }
 
   #question(): Question | undefined {
-    return this.#quiz.questions[this.#index];
+    return this.#questions[this.#index];
   }
 
   #isLast(): boolean {
-    return this.#index >= this.#quiz.questions.length - 1;
+    return this.#index >= this.#questions.length - 1;
   }
 
   // --- Dữ liệu gửi ra ngoài ---
@@ -228,8 +312,9 @@ export class Game {
       phase: this.#phase,
       step: this.#step,
       questionNumber: this.#index + 1,
-      questionCount: this.#quiz.questions.length,
+      questionCount: this.#questions.length,
       endsAt: this.#endsAt,
+      duration: this.#durationMs === null ? null : this.#durationMs / 1000,
     };
   }
 
@@ -242,7 +327,6 @@ export class Game {
       kind: q.kind,
       text: q.text,
       options: this.#phase === 'intro' ? [] : q.options.map(({ id, text }) => ({ id, text })),
-      timeLimit: q.timeLimit,
     };
   }
 
@@ -253,6 +337,7 @@ export class Game {
     return {
       ...this.#common(),
       title: this.#quiz.title,
+      settings: this.#settings,
       locked: this.#locked,
       players: players.map(({ id, name, connected }) => ({ id, name, connected })),
       question: this.#publicQuestion(),

@@ -2,6 +2,7 @@ import type { Server as HttpServer } from 'node:http';
 import { Server, type DefaultEventsMap, type Namespace, type Socket } from 'socket.io';
 import type {
   Ack,
+  GameSettings,
   HostClientEvents,
   HostServerEvents,
   PlayerClientEvents,
@@ -28,14 +29,15 @@ type Options = {
   config: Config;
   db: Db;
   quiz: Quiz;
-  introMs?: number;
+  /** Cài đặt ban đầu của phòng đầu tiên; phần thiếu lấy theo mặc định. */
+  settings?: Partial<GameSettings>;
   /** Giới hạn số lần nhập sai PIN mỗi phút cho mỗi địa chỉ. */
   pinAttempts?: number;
 };
 
 export function attachRealtime(
   http: HttpServer,
-  { config, db, quiz, introMs, pinAttempts = 10 }: Options,
+  { config, db, quiz, settings = {}, pinAttempts = 10 }: Options,
 ) {
   const io = new Server(http, {
     serveClient: false,
@@ -58,6 +60,8 @@ export function attachRealtime(
   /** Mỗi người chơi chỉ có một kết nối đang hoạt động. */
   const socketOf = new Map<string, PlayerSocket>();
   let room: Room | null = null;
+  /** Nhớ cho phòng sau, tới khi server tắt. Không ghi vào database. */
+  let lastSettings = settings;
 
   // --- Gửi trạng thái ---
 
@@ -112,7 +116,7 @@ export function attachRealtime(
   function openRoom(): void {
     if (room) return;
     const next: Room = new Room(quiz, {
-      ...(introMs !== undefined && { introMs }),
+      settings: lastSettings,
       onTimer: () => {
         next.schedule();
         sendAll();
@@ -141,8 +145,17 @@ export function attachRealtime(
     next(allowed ? undefined : new Error('unauthorized'));
   });
 
+  function setHostConnected(connected: boolean): void {
+    const current = room;
+    if (current) change(current, () => current.game.setHostConnected(connected));
+  }
+
   hosts.on('connection', (socket) => {
+    setHostConnected(true);
     socket.emit('state', hostState());
+    socket.on('disconnect', () => {
+      if (hosts.sockets.size === 0) setHostConnected(false);
+    });
     socket.on('clock', (ack) => reply(ack, monotonicNow()));
     socket.on('command', (raw, ack) =>
       respond(ack, () => {
@@ -159,6 +172,12 @@ export function attachRealtime(
           switch (command.type) {
             case 'advance':
               return current.game.advance(command.step);
+            case 'settings':
+              current.game.setSettings(command.settings);
+              lastSettings = command.settings;
+              return;
+            case 'pause':
+              return current.game.setPaused(command.step, command.paused);
             case 'lock':
               return current.game.setLocked(command.locked);
             case 'end':
@@ -172,6 +191,8 @@ export function attachRealtime(
             }
           }
         });
+        // Gửi trước phản hồi, để host luôn thấy kết quả của lệnh mình vừa bấm.
+        if (hostTimer) sendHost();
       }),
     );
   });

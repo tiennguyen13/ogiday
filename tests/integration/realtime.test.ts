@@ -7,15 +7,16 @@ import { createApp } from '../../src/server/app.ts';
 import { loadConfig } from '../../src/server/config.ts';
 import { openDb } from '../../src/server/db/index.ts';
 import { attachRealtime } from '../../src/server/realtime/index.ts';
-import type {
-  Ack,
-  HostClientEvents,
-  HostServerEvents,
-  HostState,
-  PlayerClientEvents,
-  PlayerServerEvents,
-  PlayerView,
-  Quiz,
+import {
+  DEFAULT_SETTINGS,
+  type Ack,
+  type HostClientEvents,
+  type HostServerEvents,
+  type HostState,
+  type PlayerClientEvents,
+  type PlayerServerEvents,
+  type PlayerView,
+  type Quiz,
 } from '../../src/shared/game.ts';
 
 type HostSocket = Socket<HostServerEvents, HostClientEvents>;
@@ -44,7 +45,7 @@ beforeEach(async () => {
   const db = openDb(null);
   const config = loadConfig({});
   server = serve({ fetch: createApp(config, db).fetch, port: 0, hostname: '127.0.0.1' }) as Server;
-  realtime = attachRealtime(server, { config, db, quiz, introMs: 20, pinAttempts: 3 });
+  realtime = attachRealtime(server, { config, db, quiz, pinAttempts: 3, settings: { introSeconds: 0.02, autoAdvance: false } });
   if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const res = await fetch(`${base}/api/host/setup`, {
@@ -210,6 +211,41 @@ describe('chơi', () => {
     expect(await an.inPhase('ended')).toMatchObject({ rank: 1 });
     await host.until((s) => s === null);
   });
+
+  it('nhận cài đặt hợp lệ, từ chối giá trị lạ, và nhớ cho phòng sau', async () => {
+    const host = await openHost();
+    const settings = { ...DEFAULT_SETTINGS, timeLimit: 30, shuffleOptions: true } as const;
+    expect(await host.command({ type: 'settings', settings })).toEqual({ ok: true });
+    await host.until((s) => s?.game.settings.timeLimit === 30);
+    for (const bad of [{ timeLimit: 7 }, { introSeconds: 0 }, { revealSeconds: 1e9 }]) {
+      const command = { type: 'settings', settings: { ...settings, ...bad } } as const;
+      expect(await host.command(command)).toMatchObject({ ok: false });
+    }
+    await host.command({ type: 'end' });
+    await host.until((s) => s === null);
+    await host.command({ type: 'create' });
+    expect((await host.until((s) => s !== null))?.game.settings).toEqual(settings);
+  });
+
+  it('host rời đi thì trận không tự chạy tiếp, quay lại thì chạy', async () => {
+    const host = await openHost();
+    const settings = { ...DEFAULT_SETTINGS, revealSeconds: 3 };
+    await host.command({ type: 'settings', settings });
+    const an = await openPlayer(host.pin, 'An');
+    await host.until((s) => s?.game.players.length === 1);
+    await host.next();
+    await host.inPhase('intro');
+    await host.next(); // Bỏ qua đếm ngược.
+    await an.inPhase('answering');
+    await an.socket.emitWithAck('answer', { questionId: '1', optionId: 'a' });
+    await an.inPhase('reveal');
+    host.socket.disconnect();
+    await new Promise((resolve) => setTimeout(resolve, 3300));
+    expect((await an.until(() => true)).phase).toBe('reveal');
+    open('/host', { extraHeaders: { origin: base, cookie } });
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    await an.inPhase('leaderboard');
+  }, 10_000);
 
   it('vào lại bằng token thì giữ nguyên điểm', async () => {
     const host = await openHost();

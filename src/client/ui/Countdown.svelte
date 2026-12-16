@@ -1,21 +1,15 @@
 <script lang="ts">
   import { serverNow } from './clock.ts';
+  import Seconds from './Seconds.svelte';
 
   let { endsAt, seconds }: { endsAt: number; seconds: number } = $props();
 
   const remaining = () => Math.max(0, endsAt - serverNow());
-  let left = $state(0);
-
-  $effect(() => {
-    left = remaining();
-    const timer = setInterval(() => (left = remaining()), 200);
-    return () => clearInterval(timer);
-  });
 </script>
 
 <!-- Thanh chạy bằng animation của compositor; con số chỉ cập nhật để đọc. -->
 <div class="countdown" role="timer" aria-label="Thời gian còn lại">
-  <span class="number">{Math.ceil(left / 1000)}<span class="sr-only">&nbsp;giây</span></span>
+  <span class="number"><Seconds {endsAt} /><span class="sr-only">&nbsp;giây</span></span>
   <div class="track" aria-hidden="true">
     {#key endsAt}
       <div

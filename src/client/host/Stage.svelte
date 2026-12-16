@@ -1,25 +1,38 @@
 <script lang="ts">
   import type { HostState, Phase } from '../../shared/game.ts';
   import Button from '../ui/Button.svelte';
-  import { lightDismiss } from '../ui/light-dismiss.ts';
+  import Dialog from '../ui/Dialog.svelte';
+  import Seconds from '../ui/Seconds.svelte';
   import Lobby from './Lobby.svelte';
   import Question from './Question.svelte';
   import Ranking from './Ranking.svelte';
   import type { HostRoom } from './room.svelte.ts';
+  import Settings from './Settings.svelte';
 
   let { room, state }: { room: HostRoom; state: HostState } = $props();
 
   const game = $derived(state.game);
   const isLast = $derived(game.questionNumber === game.questionCount);
-  let dialog: HTMLDialogElement;
+  let endDialog: Dialog;
+  let settingsDialog: Settings;
+
+  /** Màn hình đang tự chuyển, hoặc sẽ tự chuyển nếu không bị tạm dừng. */
+  const auto = $derived(
+    game.settings.autoAdvance && (game.phase === 'reveal' || game.phase === 'leaderboard'),
+  );
+  const paused = $derived(auto && game.endsAt === null);
 
   const action = $derived(
     (
       {
         lobby: 'Bắt đầu',
-        intro: 'Hiện đáp án ngay',
+        intro: 'Bỏ qua đếm ngược',
         answering: 'Kết thúc câu này',
-        reveal: isLast ? 'Công bố kết quả' : 'Xem bảng xếp hạng',
+        reveal: isLast
+          ? 'Công bố kết quả'
+          : game.settings.showLeaderboard
+            ? 'Xem bảng xếp hạng'
+            : 'Câu tiếp theo',
         leaderboard: 'Câu tiếp theo',
         podium: 'Đóng phòng',
         ended: 'Đóng phòng',
@@ -62,6 +75,16 @@
       {#if room.error}<span class="error" role="alert">{room.error}</span>{/if}
     </div>
     <div class="actions">
+      {#if game.phase === 'lobby'}
+        <Button variant="plain" onclick={() => settingsDialog.open()}>Cài đặt</Button>
+      {:else if auto}
+        <Button
+          variant="plain"
+          onclick={() => room.send({ type: 'pause', step: game.step, paused: !paused })}
+        >
+          {paused ? 'Tiếp tục tự chuyển' : 'Tạm dừng'}
+        </Button>
+      {/if}
       {#if game.phase !== 'podium'}
         <Button
           variant="plain"
@@ -70,33 +93,41 @@
         >
           {game.locked ? 'Đang khóa phòng' : 'Khóa phòng'}
         </Button>
-        <Button variant="plain" onclick={() => dialog.showModal()}>Kết thúc trận</Button>
+        <Button variant="plain" onclick={() => endDialog.open()}>Kết thúc trận</Button>
       {/if}
       <Button
         disabled={!room.online}
         onclick={() => room.send({ type: 'advance', step: game.step })}
       >
-        {action}
+        {action}{#if auto && game.endsAt !== null}<span class="seconds" aria-hidden="true"
+            ><Seconds endsAt={game.endsAt} /></span
+          >{/if}
       </Button>
     </div>
   </footer>
 </div>
 
-<dialog bind:this={dialog} closedby="any" aria-labelledby="end-title" {@attach lightDismiss}>
-  <h2 id="end-title">Kết thúc trận?</h2>
+<Settings
+  bind:this={settingsDialog}
+  settings={game.settings}
+  error={room.error}
+  onsave={(settings) => room.send({ type: 'settings', settings })}
+/>
+
+<Dialog bind:this={endDialog} title="Kết thúc trận?">
   <p>Mọi người sẽ rời phòng và không chơi tiếp trận này được.</p>
-  <div class="actions">
-    <Button variant="plain" onclick={() => dialog.close()}>Chơi tiếp</Button>
+  <div class="actions end">
+    <Button variant="plain" onclick={() => endDialog.close()}>Chơi tiếp</Button>
     <Button
       onclick={() => {
-        dialog.close();
+        endDialog.close();
         room.send({ type: 'end' });
       }}
     >
       Kết thúc trận
     </Button>
   </div>
-</dialog>
+</Dialog>
 
 <style>
   .stage {
@@ -129,23 +160,17 @@
     color: var(--wrong);
     font-weight: 600;
   }
-  dialog {
-    max-inline-size: min(32rem, calc(100% - var(--space-8)));
-    padding: var(--space-8);
-    border: var(--line);
-    border-radius: calc(var(--radius) * 1.5);
-    background: var(--surface);
-    color: inherit;
-
-    &::backdrop {
-      background: color-mix(in oklab, var(--ink), transparent 40%);
-    }
-    & .actions {
-      margin-block-start: var(--space-6);
-      justify-content: end;
-    }
-    & p {
-      margin-block-start: var(--space-3);
-    }
+  .end {
+    justify-content: end;
+  }
+  .seconds {
+    display: inline-block;
+    min-inline-size: 1.6em;
+    margin-inline-start: var(--space-2);
+    padding-inline: var(--space-2);
+    border-radius: 99rem;
+    background: var(--ink);
+    color: var(--paper);
+    font-variant-numeric: tabular-nums;
   }
 </style>

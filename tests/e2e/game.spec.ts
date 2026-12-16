@@ -1,4 +1,4 @@
-import { devices, expect, test, type Browser, type Page } from '@playwright/test';
+import { devices, expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { expectAccessible, shot, signIn, watchProblems } from './host.ts';
 
 const problems: string[] = [];
@@ -30,10 +30,20 @@ async function joinAs(browser: Browser, url: string, name: string): Promise<Page
   return page;
 }
 
+/** Mở bảng cài đặt ở phòng chờ, chỉnh rồi áp dụng. */
+async function configure(host: Page, change: (dialog: Locator) => Promise<void>): Promise<void> {
+  await host.getByRole('button', { name: 'Cài đặt' }).click();
+  const dialog = host.getByRole('dialog', { name: 'Cài đặt trận' });
+  await change(dialog);
+  await dialog.getByRole('button', { name: 'Áp dụng' }).click();
+  await expect(dialog).toBeHidden();
+}
+
 test('một host và ba điện thoại chơi hết trận', async ({ page: host, browser }) => {
   test.setTimeout(90_000);
   await host.setViewportSize({ width: 1440, height: 900 });
   const { pin, url } = await openRoom(host);
+  await configure(host, (dialog) => dialog.getByLabel('Tự chuyển câu').uncheck());
   const main = (name: string) => host.getByRole('contentinfo').getByRole('button', { name });
 
   const lan = await joinAs(browser, url, 'Lan');
@@ -96,7 +106,7 @@ test('một host và ba điện thoại chơi hết trận', async ({ page: host
   for (let number = 3; number <= 5; number++) {
     await main('Xem bảng xếp hạng').click();
     await main('Câu tiếp theo').click();
-    await main('Hiện đáp án ngay').click();
+    await main('Bỏ qua đếm ngược').click();
     await main('Kết thúc câu này').click();
   }
   await expect(heading(lan)).toHaveText('Chưa kịp chốt!');
@@ -112,6 +122,52 @@ test('một host và ba điện thoại chơi hết trận', async ({ page: host
   await lan.getByRole('button', { name: 'Vào phòng khác' }).tap();
   await expect(lan.getByLabel('Mã PIN')).toBeVisible();
   expect(pin).toMatch(/^\d{6}$/);
+});
+
+test('tự chuyển câu theo cài đặt, tạm dừng và chạy tiếp', async ({ page: host, browser }) => {
+  test.setTimeout(60_000);
+  await host.setViewportSize({ width: 1280, height: 720 });
+  const { url } = await openRoom(host);
+  const an = await joinAs(browser, url, 'An');
+  await configure(host, async (dialog) => {
+    await dialog.getByLabel('Thời gian trả lời').selectOption({ label: '60 giây' });
+    await dialog.getByLabel('Tự chuyển câu').check();
+    await dialog.getByRole('group', { name: 'Hiện đáp án trong' }).getByLabel('3 giây').check();
+    await dialog.getByRole('group', { name: 'Hiện bảng xếp hạng' }).getByLabel('3 giây').check();
+    await expectAccessible(host);
+    await shot(host, 'host-settings');
+  });
+
+  // Hủy thì không lưu thay đổi.
+  await host.getByRole('button', { name: 'Cài đặt' }).click();
+  const dialog = host.getByRole('dialog', { name: 'Cài đặt trận' });
+  await expect(dialog.getByLabel('Thời gian trả lời')).toHaveValue('60');
+  await dialog.getByLabel('Tự chuyển câu').uncheck();
+  await dialog.getByRole('button', { name: 'Hủy' }).click();
+
+  await host.getByRole('button', { name: 'Bắt đầu' }).click();
+  await expect(host.getByRole('timer')).toBeVisible();
+  await expect(an.getByRole('timer')).toBeVisible();
+  await shot(host, 'host-intro');
+  await an.getByRole('button', { name: 'Sao Thủy' }).tap();
+  await expect(an.getByText('Chờ câu tiếp theo…')).toBeVisible();
+
+  await host.getByRole('button', { name: 'Tạm dừng' }).press('Enter');
+  await expect(host.getByRole('button', { name: 'Tiếp tục tự chuyển' })).toBeFocused();
+  await host.waitForTimeout(3500);
+  await expect(heading(an)).toHaveText('Trúng phóc!');
+  await host.getByRole('button', { name: 'Tiếp tục tự chuyển' }).click();
+  await expect(host.getByRole('button', { name: 'Tạm dừng' })).toBeVisible();
+  await shot(host, 'host-auto');
+
+  // Từ đây không ai bấm gì.
+  await expect(heading(host)).toHaveText('Bảng xếp hạng');
+  await expect(heading(host)).toHaveText('Bạch tuộc có ba trái tim.');
+  await expect(an.getByRole('button', { name: 'Đúng' })).toBeVisible();
+
+  await host.getByRole('button', { name: 'Kết thúc trận' }).click();
+  await host.getByRole('dialog').getByRole('button', { name: 'Kết thúc trận' }).click();
+  await expect(heading(host)).toHaveText('Mở phòng chơi');
 });
 
 test('mời ra, khóa phòng, sai PIN và kết thúc sớm', async ({ page: host, browser }) => {
