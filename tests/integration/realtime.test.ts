@@ -33,6 +33,7 @@ const quiz: Quiz = {
     options: ['a', 'b'].map((o) => ({ id: o, text: o })),
     correctId: 'a',
     timeLimit: 20,
+    multiplier: 1,
     image: null,
   })),
 };

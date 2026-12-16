@@ -42,6 +42,7 @@ export function newQuestion(): Question {
     options: Array.from({ length: OPTIONS_MAX }, () => ({ id: newId(), text: '' })),
     correctId: '',
     timeLimit: DEFAULT_TIME,
+    multiplier: 1,
     image: null,
   };
 }

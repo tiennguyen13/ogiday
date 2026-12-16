@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { MULTIPLIERS } from '../../shared/game.ts';
   import type { Option, Question, QuestionKind } from '../../shared/game.ts';
   import {
     ANSWER_MAX,
@@ -135,6 +136,18 @@
       <option value={null}>Không giới hạn</option>
     </select>
   </div>
+
+  <fieldset>
+    <legend>Điểm</legend>
+    <div class="row">
+      {#each MULTIPLIERS as value (value)}
+        <label class="chip">
+          <input type="radio" name="{id}-multiplier" {value} bind:group={question.multiplier} />
+          {value === 1 ? 'Bình thường' : `Nhân ${value}`}
+        </label>
+      {/each}
+    </div>
+  </fieldset>
 </form>
 
 <style>

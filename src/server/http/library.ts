@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { templateCsv, toCsv } from '../../shared/csv.ts';
-import type { Question } from '../../shared/game.ts';
+import { MULTIPLIERS, type Question } from '../../shared/game.ts';
 import type { GameDetail } from '../../shared/history.ts';
 import {
   ALT_MAX,
@@ -35,6 +35,7 @@ const question: z.ZodType<Question> = z
       .max(OPTIONS_MAX),
     correctId: z.string().max(64),
     timeLimit: z.number().int().min(TIME_MIN).max(TIME_MAX).nullable(),
+    multiplier: z.literal(MULTIPLIERS).default(1),
     image: z.object({ id: z.string().regex(MEDIA_ID), alt: z.string().max(ALT_MAX) }).nullable(),
   })
   .refine((q) => new Set(q.options.map((o) => o.id)).size === q.options.length)
@@ -127,7 +128,7 @@ function csv(
 /** Mỗi dòng là một người chơi, mỗi câu một cột ghi đáp án đã chọn. */
 export function resultsCsv({ questions, players }: GameDetail): string {
   return toCsv([
-    ['Hạng', 'Tên', 'Điểm', 'Số câu đúng', ...questions.map((q, i) => `Câu ${i + 1}: ${q.text}`)],
+    ['Hạng', 'Tên', 'Điểm', 'Số câu đúng', ...questions.map((q, i) => `Câu ${i + 1}${q.multiplier > 1 ? ` (x${q.multiplier})` : ''}: ${q.text}`)],
     [
       '',
       'Đáp án đúng',

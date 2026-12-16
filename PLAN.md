@@ -79,7 +79,7 @@ Server là nguồn dữ liệu duy nhất. `game/` không phụ thuộc mạng h
 
 ### Luật
 
-- **Điểm:** trả lời đúng nhận `round(1000 × (1 − t / T / 2))`, tức từ 1000 xuống 500. Sai hoặc không trả lời được 0.
+- **Điểm:** trả lời đúng nhận `round(1000 × (1 − t / T / 2))`, tức từ 1000 xuống 500. Sai hoặc không trả lời được 0. Mỗi câu có hệ số x1, x2 hoặc x3 nhân vào điểm này.
 - **Thời gian `t`:** tính theo lúc server nhận đáp án. Không tin giờ do client gửi.
 - **Hết câu:** khi hết giờ, khi mọi người đang kết nối đã trả lời, hoặc khi host bỏ qua. Một người rớt mạng không tự làm câu kết thúc, để họ kịp quay lại.
 - **Bù trễ:** nhận đáp án tới 300 ms sau khi hết giờ, tính như trả lời ở giây cuối.

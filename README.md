@@ -29,6 +29,7 @@ Bấm **Nhập từ CSV** → **Tải file mẫu**. Mỗi dòng là một câu:
 | Đáp án 1-4 | Ít nhất hai đáp án, tối đa 100 ký tự mỗi đáp án. Chỉ ghi "Đúng" và "Sai" thì thành câu đúng/sai |
 | Đáp án đúng | Số thứ tự 1-4, chữ A-D, hoặc chép lại đáp án |
 | Thời gian | Số giây từ 5 đến 240. Để trống là 20, ghi 0 là không giới hạn |
+| Hệ số | 1, 2 hoặc 3 để nhân điểm câu đó. Để trống là 1 |
 
 Trong Excel, hãy lưu với loại **CSV UTF-8** để không lỗi tiếng Việt. Nếu Excel mở file mà dồn hết vào một cột, dùng **Data → From Text/CSV**.
 

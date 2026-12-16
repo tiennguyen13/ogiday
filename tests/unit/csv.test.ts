@@ -86,6 +86,17 @@ describe('nhập câu hỏi', () => {
     expect(questions.map((q) => q.timeLimit)).toEqual([20, null, 15]);
   });
 
+  it('đọc hệ số điểm, và coi là 1 khi trống hoặc không có cột', () => {
+    const rows = ['2', 'x3', '3X', '×2', '', '5', '1.5'].map((m) => `Hỏi,A,B,1,${m}`);
+    const result = importQuestions(['Câu hỏi,Đáp án 1,Đáp án 2,Đáp án đúng,Hệ số', ...rows].join('\n'));
+    expect(result.questions.map((q) => q.multiplier)).toEqual([2, 3, 3, 2, 1]);
+    expect(result.errors.map((e) => e.message)).toEqual([
+      expect.stringContaining('Hệ số "5"'),
+      expect.stringContaining('Hệ số "1.5"'),
+    ]);
+    expect(load('Hỏi,A,B,,,1,').questions[0]?.multiplier).toBe(1);
+  });
+
   it('nhập dòng đúng và báo từng dòng sai kèm số dòng', () => {
     const { questions, errors } = load(
       'Được,A,B,,,1,20',

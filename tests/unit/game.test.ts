@@ -10,6 +10,7 @@ const question = (id: string, correct = 'a', timeLimit: number | null = 20): Que
   options: ['a', 'b', 'c'].map((o) => ({ id: o, text: `Đáp án ${o}` })),
   correctId: correct,
   timeLimit,
+  multiplier: 1,
   image: null,
 });
 const quiz = (...questions: Question[]): Quiz => ({ title: 'Thử', questions });
@@ -61,6 +62,24 @@ describe('tính điểm', () => {
 
   it('không giới hạn giờ thì luôn 1000 điểm', () => {
     expect(pointsFor(999_999, null)).toBe(1000);
+  });
+});
+
+describe('câu nhân điểm', () => {
+  it('nhân điểm câu đúng, câu sai vẫn 0, và báo hệ số từ lúc đếm ngược', () => {
+    const { game, view, next, wait } = create(quiz({ ...question('1'), multiplier: 3 }));
+    ['x', 'y'].forEach((id) => game.addPlayer(id, id));
+    next();
+    expect(view('x').question?.multiplier).toBe(3);
+    wait(3000);
+    wait(10_000);
+    game.answer('x', '1', 'a');
+    game.answer('y', '1', 'b');
+    expect([view('x').score, view('y').score]).toEqual([2250, 0]);
+  });
+
+  it('vẫn nhân khi không giới hạn giờ', () => {
+    expect(pointsFor(99_999, null, 2)).toBe(2000);
   });
 });
 

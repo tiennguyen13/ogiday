@@ -100,6 +100,16 @@ describe('bộ câu hỏi', () => {
     expect(await (await t.api('GET', `/quizzes/${quiz.id}`)).json()).toMatchObject({ title: 'Tab 1' });
   });
 
+  it('đọc và lưu được bộ câu hỏi từ bản cũ chưa có hệ số', async () => {
+    const { multiplier, ...old } = finished();
+    expect(multiplier).toBe(1);
+    const quiz = createQuiz(t.db, { title: 'Cũ', questions: [old as Question] });
+    const path = `/quizzes/${quiz.id}`;
+    const loaded = (await (await t.api('GET', path)).json()) as StoredQuiz;
+    expect(loaded.questions[0]?.multiplier).toBe(1);
+    expect((await t.api('PUT', path, { title: 'Cũ', questions: [old], revision: 1 })).status).toBe(200);
+  });
+
   it('từ chối dữ liệu sai cấu trúc', async () => {
     const q = finished();
     for (const bad of [
@@ -108,6 +118,7 @@ describe('bộ câu hỏi', () => {
       { title: 'A', questions: [{ ...q, text: 'x'.repeat(201) }] },
       { title: 'A', questions: [{ ...q, timeLimit: 1 }] },
       { title: 'A', questions: [{ ...q, image: { id: '../../etc/passwd', alt: '' } }] },
+      { title: 'A', questions: [{ ...q, multiplier: 10 }] },
       { title: 'A', questions: [q, q] },
       { title: 'A', questions: [{ ...q, kind: 'boolean' }] },
       null,

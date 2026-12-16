@@ -1,8 +1,12 @@
 import { and, desc, eq } from 'drizzle-orm';
-import type { Quiz } from '../../shared/game.ts';
+import type { Question, Quiz } from '../../shared/game.ts';
 import { newId, unfinishedCount, type QuizSummary, type StoredQuiz } from '../../shared/quiz.ts';
 import type { Db } from './index.ts';
 import { quizzes } from './schema.ts';
+
+/** Bổ sung trường có sau này cho câu hỏi lưu từ bản cũ. */
+export const upgradeQuestions = (questions: Question[]): Question[] =>
+  questions.map((q) => ({ ...q, multiplier: q.multiplier ?? 1 }));
 
 export function listQuizzes(db: Db): QuizSummary[] {
   return db
@@ -20,7 +24,7 @@ export function listQuizzes(db: Db): QuizSummary[] {
 }
 
 export function getQuiz(db: Db, id: string): StoredQuiz | undefined {
-  return db
+  const quiz = db
     .select({
       id: quizzes.id,
       title: quizzes.title,
@@ -30,6 +34,7 @@ export function getQuiz(db: Db, id: string): StoredQuiz | undefined {
     .from(quizzes)
     .where(eq(quizzes.id, id))
     .get();
+  return quiz && { ...quiz, questions: upgradeQuestions(quiz.questions) };
 }
 
 export function createQuiz(db: Db, { title, questions }: Quiz): StoredQuiz {

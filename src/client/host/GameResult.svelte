@@ -4,6 +4,7 @@
   import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import { focusOnMount } from '../ui/focus.ts';
   import { formatDate, formatNumber, formatPercent } from '../ui/format.ts';
+  import Multiplier from '../ui/Multiplier.svelte';
   import { api } from './api.ts';
 
   let { id }: { id: string } = $props();
@@ -102,7 +103,8 @@
     {#each stats as { question, rate, skipped, counts, total }, i (question.id)}
       <li>
         <h3>{i + 1}. {question.text}</h3>
-        <p><strong>{formatPercent(rate)} trả lời đúng</strong></p>
+        <p><strong>{formatPercent(rate)} trả lời đúng</strong>
+          <Multiplier value={question.multiplier} /></p>
         <ul>
           {#each question.options as option, o (option.id)}
             {@const correct = option.id === question.correctId}

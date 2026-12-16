@@ -3,6 +3,7 @@ import type { Question } from '../../shared/game.ts';
 import type { GameDetail, GameSummary } from '../../shared/history.ts';
 import type { Round } from '../game/game.ts';
 import type { Db } from './index.ts';
+import { upgradeQuestions } from './quizzes.ts';
 import { gameAnswers, gamePlayers, games } from './schema.ts';
 
 type NewGame = { id: string; title: string; questions: Question[]; startedAt: Date };
@@ -75,7 +76,7 @@ export function getGame(db: Db, id: string): GameDetail | undefined {
     startedAt: game.startedAt.getTime(),
     endedAt: game.endedAt?.getTime() ?? null,
     playerCount: players.length,
-    questions: game.questions.slice(0, played),
+    questions: upgradeQuestions(game.questions.slice(0, played)),
     players: players.map((p, i) => {
       const prev = players[i - 1];
       if (!prev || prev.score !== p.score || prev.correctMs !== p.correctMs) rank = i + 1;

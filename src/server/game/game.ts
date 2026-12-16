@@ -312,7 +312,7 @@ export class Game {
     for (const player of this.#players.values()) {
       const correct = player.answer?.optionId === question.correctId;
       const ms = player.answer?.ms ?? 0;
-      const points = correct ? pointsFor(ms, question.timeLimit) : 0;
+      const points = correct ? pointsFor(ms, question.timeLimit, question.multiplier) : 0;
       player.result = { correct, points };
       player.score += points;
       if (correct) player.correctMs += ms;
@@ -369,6 +369,7 @@ export class Game {
       kind: q.kind,
       text: q.text,
       options: this.#phase === 'intro' ? [] : q.options.map(({ id, text }) => ({ id, text })),
+      multiplier: q.multiplier,
       image: q.image,
     };
   }

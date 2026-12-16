@@ -40,10 +40,11 @@
     )[game.phase],
   );
 
+  const multiplier = $derived(game.question?.multiplier ?? 1);
   const announcement = $derived(
     {
       lobby: `Phòng chờ, mã PIN ${[...state.pin].join(' ')}`,
-      intro: `Câu ${game.questionNumber}: ${game.question?.text}`,
+      intro: `Câu ${game.questionNumber}${multiplier > 1 ? `, nhân ${multiplier} điểm` : ''}: ${game.question?.text}`,
       answering: 'Bắt đầu trả lời',
       reveal: `Đáp án đúng: ${game.question?.options.find((o) => o.id === game.reveal?.correctId)?.text}`,
       leaderboard: `Bảng xếp hạng. Dẫn đầu: ${game.ranking[0]?.name}`,

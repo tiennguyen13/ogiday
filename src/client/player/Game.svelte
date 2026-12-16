@@ -5,6 +5,7 @@
   import Button from '../ui/Button.svelte';
   import Countdown from '../ui/Countdown.svelte';
   import { focusOnMount } from '../ui/focus.ts';
+  import Multiplier from '../ui/Multiplier.svelte';
   import type { PlayerSession } from './session.svelte.ts';
 
   let { session, view }: { session: PlayerSession; view: PlayerView } = $props();
@@ -46,6 +47,7 @@
     {:else if view.phase === 'intro' && view.question}
       <section class="center">
         <p class="eyebrow">Câu {view.questionNumber}/{view.questionCount} · Ô gì đây…</p>
+        <Multiplier value={view.question.multiplier} />
         <h1 {@attach focusOnMount}>{view.question.text}</h1>
         {@render picture()}
         {@render countdown()}
@@ -53,6 +55,7 @@
     {:else if view.phase === 'answering' && view.question}
       {@const { question } = view}
       <section class="answering">
+        {#if question.multiplier > 1}<p><Multiplier value={question.multiplier} /></p>{/if}
         <h1 class="question" {@attach focusOnMount}>{question.text}</h1>
         {@render picture()}
         {@render countdown()}

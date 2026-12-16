@@ -32,6 +32,8 @@ test('soạn bộ câu hỏi có ảnh, chơi, rồi xem và xuất kết quả'
   await expect(page.getByText('Đáp án 3 còn trống.')).toBeVisible();
   await page.getByRole('button', { name: 'Bỏ đáp án 3' }).click();
 
+  await page.getByLabel('Nhân 2').check();
+
   // Câu chưa xong thì không mở phòng được.
   await page.getByRole('button', { name: 'Mở phòng' }).click();
   await expect(page.getByText('Còn 1 câu chưa xong')).toBeVisible();
@@ -74,6 +76,7 @@ test('soạn bộ câu hỏi có ảnh, chơi, rồi xem và xuất kết quả'
   await page.getByRole('button', { name: 'Bắt đầu' }).click();
   await expect(phone.getByRole('button', { name: 'Đỏ' })).toBeVisible();
   for (const screen of [page, phone]) {
+    await expect(screen.getByText('×2 điểm')).toBeVisible();
     const image = screen.getByAltText('Một hình chữ nhật');
     await expect(image).toBeVisible();
     expect(await image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(800);
@@ -82,6 +85,7 @@ test('soạn bộ câu hỏi có ảnh, chơi, rồi xem và xuất kết quả'
   await shot(phone, 'player-image');
   await phone.getByRole('button', { name: 'Đỏ' }).click();
   await expect(heading(phone)).toHaveText('Trúng phóc!');
+  await expect(phone.getByText(/^\+1\.\d{3} điểm$/)).toBeVisible();
   await page.getByRole('button', { name: 'Kết thúc trận' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Kết thúc trận' }).click();
 
@@ -95,7 +99,7 @@ test('soạn bộ câu hỏi có ảnh, chơi, rồi xem và xuất kết quả'
   const download = page.waitForEvent('download');
   await page.getByRole('link', { name: 'Tải CSV' }).click();
   const file = await readFile(await (await download).path(), 'utf8');
-  expect(file).toContain('Câu 1: Logo này màu gì?');
+  expect(file).toContain('Câu 1 (x2): Logo này màu gì?');
   expect(file).toMatch(/1,Lan,\d+,1,Đỏ/);
 
   await page.getByRole('button', { name: 'Xóa trận' }).click();

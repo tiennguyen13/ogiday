@@ -1,4 +1,4 @@
-import type { Question } from './game.ts';
+import { MULTIPLIERS, type Multiplier, type Question } from './game.ts';
 import {
   ANSWER_MAX,
   booleanOptions,
@@ -88,7 +88,7 @@ const plain = (s: string) =>
     .replace(/\s+/g, ' ')
     .trim();
 
-type Columns = { question: number; answers: number[]; correct: number; time: number };
+type Columns = { question: number; answers: number[]; correct: number; time: number; multiplier: number };
 
 /** Nhận tiêu đề của file mẫu Ô Gì Đây? và tiêu đề tiếng Anh kiểu Kahoot. */
 function findColumns(cells: string[]): Columns | null {
@@ -99,7 +99,8 @@ function findColumns(cells: string[]): Columns | null {
   const answers = [1, 2, 3, 4].map((n) => find(`dap an ${n}`, `answer ${n}`)).filter((i) => i >= 0);
   const correct = find('dap an dung', 'correct');
   if (question < 0 || answers.length < OPTIONS_MIN || correct < 0) return null;
-  return { question, answers, correct, time: find('thoi gian', 'time') };
+  const time = find('thoi gian', 'time');
+  return { question, answers, correct, time, multiplier: find('he so', 'multiplier') };
 }
 
 export type ImportResult = {
@@ -152,7 +153,13 @@ function toQuestion(text: string, cells: string[], columns: Columns): Question {
     throw new CsvError('Có hai đáp án giống nhau.');
   }
   const correct = findCorrect(cells[columns.correct] ?? '', answers);
-  const base = { id: newId(), text, timeLimit: parseTime(cells[columns.time] ?? ''), image: null };
+  const base = {
+    id: newId(),
+    text,
+    timeLimit: parseTime(cells[columns.time] ?? ''),
+    multiplier: parseMultiplier(cells[columns.multiplier] ?? ''),
+    image: null,
+  };
 
   const isTrue = (a: string) => ['dung', 'true'].includes(plain(a));
   const isFalse = (a: string) => ['sai', 'false'].includes(plain(a));
@@ -194,6 +201,15 @@ function parseTime(value: string): number | null {
   return seconds;
 }
 
+/** Nhận "2", "x2", "2x" và "×2". */
+function parseMultiplier(value: string): Multiplier {
+  if (!value) return 1;
+  const multiplier = Number(value.replace(/^[x×]\s*|\s*[x×]$/i, ''));
+  const known = MULTIPLIERS.find((m) => m === multiplier);
+  if (!known) throw new CsvError(`Hệ số "${value}" không hợp lệ. Hãy ghi 1, 2 hoặc 3.`);
+  return known;
+}
+
 /**
  * Xuất CSV có BOM để Excel đọc đúng tiếng Việt. Chữ bắt đầu bằng ký tự công thức được thêm
  * dấu nháy, vì tên người chơi là dữ liệu lạ và Excel có thể chạy nó như công thức.
@@ -209,7 +225,7 @@ export function toCsv(rows: (string | number)[][]): string {
 
 export const templateCsv = () =>
   toCsv([
-    ['Câu hỏi', 'Đáp án 1', 'Đáp án 2', 'Đáp án 3', 'Đáp án 4', 'Đáp án đúng', 'Thời gian'],
-    ['Thủ đô của Việt Nam là thành phố nào?', 'Huế', 'Hà Nội', 'Đà Nẵng', 'Cần Thơ', 2, 20],
-    ['Bạch tuộc có ba trái tim.', 'Đúng', 'Sai', '', '', 1, 15],
+    ['Câu hỏi', 'Đáp án 1', 'Đáp án 2', 'Đáp án 3', 'Đáp án 4', 'Đáp án đúng', 'Thời gian', 'Hệ số'],
+    ['Thủ đô của Việt Nam là thành phố nào?', 'Huế', 'Hà Nội', 'Đà Nẵng', 'Cần Thơ', 2, 20, 1],
+    ['Bạch tuộc có ba trái tim.', 'Đúng', 'Sai', '', '', 1, 15, 2],
   ]);

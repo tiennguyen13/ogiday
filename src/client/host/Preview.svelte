@@ -4,6 +4,7 @@
   import AnswerTile from '../ui/AnswerTile.svelte';
   import Button from '../ui/Button.svelte';
   import Dialog from '../ui/Dialog.svelte';
+  import Multiplier from '../ui/Multiplier.svelte';
   import Question from './Question.svelte';
 
   let { question, number }: { question: QuestionData; number: number } = $props();
@@ -41,6 +42,7 @@
     <div class="screen"><Question {game} {question} level="h4" /></div>
     <h3>Điện thoại</h3>
     <div class="phone">
+      <Multiplier value={question.multiplier} />
       <p class="text">{question.text}</p>
       {#if question.image}
         <img src="/media/{question.image.id}.webp" alt={question.image.alt} />
@@ -69,6 +71,7 @@
   }
   .phone {
     display: grid;
+    justify-items: start;
     gap: var(--space-4);
     inline-size: min(100%, 23rem);
   }
@@ -76,6 +79,7 @@
     font: 800 var(--text-l) / 1.2 var(--font-display);
   }
   .answers {
+    inline-size: 100%;
     display: grid;
     gap: var(--space-4);
   }

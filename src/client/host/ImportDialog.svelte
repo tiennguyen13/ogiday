@@ -96,7 +96,7 @@
           <summary>Xem các câu sẽ nhập</summary>
           <ol>
             {#each result.questions as q (q.id)}
-              <li>{q.text} → <strong>{q.options.find((o) => o.id === q.correctId)?.text}</strong></li>
+              <li>{q.text}{q.multiplier > 1 ? ` (×${q.multiplier})` : ''} → <strong>{q.options.find((o) => o.id === q.correctId)?.text}</strong></li>
             {/each}
           </ol>
         </details>

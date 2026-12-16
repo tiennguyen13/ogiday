@@ -4,6 +4,10 @@ export const NAME_MAX = 20;
 export const PIN_LENGTH = 6;
 export const MAX_PLAYERS = 200;
 
+/** Hệ số nhân điểm của một câu. */
+export const MULTIPLIERS = [1, 2, 3] as const;
+export type Multiplier = (typeof MULTIPLIERS)[number];
+
 export type QuestionKind = 'choice' | 'boolean';
 export type Option = { id: string; text: string };
 /** Ảnh nằm ở `/media/<id>.webp`. */
@@ -17,6 +21,7 @@ export type Question = {
   correctId: string;
   /** Giây. `null` nghĩa là không giới hạn giờ. */
   timeLimit: number | null;
+  multiplier: Multiplier;
   image: QuestionImage | null;
 };
 export type Quiz = { title: string; questions: Question[] };
@@ -82,6 +87,7 @@ export type PublicQuestion = {
   text: string;
   /** Rỗng trong `intro`. */
   options: Option[];
+  multiplier: Multiplier;
   image: QuestionImage | null;
 };
 

@@ -2,6 +2,7 @@
   import type { HostView, PublicQuestion } from '../../shared/game.ts';
   import { answerColor } from '../ui/answers.ts';
   import Countdown from '../ui/Countdown.svelte';
+  import Multiplier from '../ui/Multiplier.svelte';
   import Shape from '../ui/Shape.svelte';
 
   type Props = {
@@ -15,7 +16,12 @@
 
 <div class="question">
   <header>
-    {#if game.phase === 'intro'}<p>Câu {game.questionNumber} · Ô gì đây…</p>{/if}
+    {#if game.phase === 'intro' || question.multiplier > 1}
+      <p class="eyebrow">
+        {#if game.phase === 'intro'}Câu {game.questionNumber} · Ô gì đây…{/if}
+        <Multiplier value={question.multiplier} />
+      </p>
+    {/if}
     <svelte:element this={level} class="title">{question.text}</svelte:element>
   </header>
 
@@ -70,6 +76,12 @@
     gap: var(--space-3);
     font-size: var(--text-l);
     font-weight: 600;
+  }
+  .eyebrow {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-4);
   }
   .title {
     margin: 0;

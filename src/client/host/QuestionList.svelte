@@ -124,6 +124,7 @@
         onclick={() => (selectedId = question.id)}
       >
         <span class="text">{i + 1}. {name}</span>
+        {#if question.multiplier > 1}<span class="double">×{question.multiplier} điểm</span>{/if}
         {#if problems.length}<span class="warn">Chưa xong</span>{/if}
       </button>
       <span class="moves">
@@ -227,6 +228,10 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     overflow: hidden;
+  }
+  .double {
+    font-size: var(--text-s);
+    font-weight: 600;
   }
   .warn {
     color: var(--wrong);
