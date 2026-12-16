@@ -71,6 +71,27 @@
     ></textarea>
   </div>
 
+  <div class="rules">
+    <div class="field">
+      <label for="{id}-time">Thời gian trả lời</label>
+      <select id="{id}-time" bind:value={question.timeLimit}>
+        {#each times as seconds (seconds)}<option value={seconds}>{seconds} giây</option>{/each}
+        <option value={null}>Không giới hạn</option>
+      </select>
+    </div>
+    <fieldset>
+      <legend>Điểm</legend>
+      <div class="row">
+        {#each MULTIPLIERS as value (value)}
+          <label class="chip">
+            <input type="radio" name="{id}-multiplier" {value} bind:group={question.multiplier} />
+            {value === 1 ? 'Bình thường' : `Nhân ${value}`}
+          </label>
+        {/each}
+      </div>
+    </fieldset>
+  </div>
+
   <ImageField bind:image={question.image} />
 
   <fieldset>
@@ -128,26 +149,6 @@
       >
     {/if}
   </fieldset>
-
-  <div class="field">
-    <label for="{id}-time">Thời gian trả lời</label>
-    <select id="{id}-time" bind:value={question.timeLimit}>
-      {#each times as seconds (seconds)}<option value={seconds}>{seconds} giây</option>{/each}
-      <option value={null}>Không giới hạn</option>
-    </select>
-  </div>
-
-  <fieldset>
-    <legend>Điểm</legend>
-    <div class="row">
-      {#each MULTIPLIERS as value (value)}
-        <label class="chip">
-          <input type="radio" name="{id}-multiplier" {value} bind:group={question.multiplier} />
-          {value === 1 ? 'Bình thường' : `Nhân ${value}`}
-        </label>
-      {/each}
-    </div>
-  </fieldset>
 </form>
 
 <style>
@@ -164,6 +165,12 @@
   .field {
     display: grid;
     gap: var(--space-2);
+  }
+  /* Nằm ngay dưới câu hỏi để không phải cuộn qua ảnh và đáp án mới thấy. */
+  .rules {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-4) var(--space-8);
   }
   .field label,
   legend {
