@@ -32,6 +32,9 @@ test('soạn bộ câu hỏi có ảnh, chơi, rồi xem và xuất kết quả'
   await expect(page.getByText('Đáp án 3 còn trống.')).toBeVisible();
   await page.getByRole('button', { name: 'Bỏ đáp án 3' }).click();
 
+  // Phải thấy ngay khi mở câu, không cần cuộn.
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(page.getByRole('group', { name: 'Điểm' })).toBeInViewport({ ratio: 1 });
   await page.getByLabel('Nhân 2').check();
 
   // Câu chưa xong thì không mở phòng được.
