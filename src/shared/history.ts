@@ -1,0 +1,33 @@
+import type { Question } from './game.ts';
+
+export type GameSummary = {
+  id: string;
+  title: string;
+  startedAt: number;
+  /** null: server tắt trước khi trận kết thúc. */
+  endedAt: number | null;
+  playerCount: number;
+};
+
+export type AnswerRecord = {
+  questionIndex: number;
+  /** null: không trả lời. */
+  optionId: string | null;
+  correct: boolean;
+  points: number;
+  ms: number;
+};
+
+export type PlayerRecord = {
+  id: string;
+  name: string;
+  score: number;
+  rank: number;
+  answers: AnswerRecord[];
+};
+
+export type GameDetail = GameSummary & {
+  /** Chỉ gồm các câu đã chơi xong. */
+  questions: Question[];
+  players: PlayerRecord[];
+};

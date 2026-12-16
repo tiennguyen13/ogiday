@@ -1,6 +1,6 @@
 import type { Quiz } from '../../shared/game.ts';
 
-/** Dùng để chơi thử cho tới khi có trình soạn quiz ở giai đoạn 4. */
+/** Host thêm vào thư viện khi chưa có bộ câu hỏi nào. */
 export const sampleQuiz: Quiz = {
   title: 'Khởi động',
   questions: [
@@ -14,7 +14,7 @@ export const sampleQuiz: Quiz = {
 
 function choice(id: string, text: string, answers: string[], correct: number): Quiz['questions'][number] {
   const options = answers.map((answer, i) => ({ id: `${id}-${i}`, text: answer }));
-  return { id, kind: 'choice', text, options, correctId: `${id}-${correct}`, timeLimit: 20 };
+  return { id, kind: 'choice', text, options, correctId: `${id}-${correct}`, timeLimit: 20, multiplier: 1, image: null };
 }
 
 function boolean(id: string, text: string, correct: boolean): Quiz['questions'][number] {
@@ -28,5 +28,7 @@ function boolean(id: string, text: string, correct: boolean): Quiz['questions'][
     ],
     correctId: `${id}-${correct}`,
     timeLimit: 15,
+    multiplier: 1,
+    image: null,
   };
 }

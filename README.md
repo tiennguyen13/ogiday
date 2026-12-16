@@ -2,7 +2,7 @@
 
 Quiz realtime chạy trên máy của bạn. Người chơi vào bằng điện thoại cùng Wi-Fi. Lộ trình nằm trong [PLAN.md](PLAN.md).
 
-**Hiện có:** chơi trọn một trận với bộ câu hỏi mẫu. Chưa tự tạo bộ câu hỏi được, và kết quả chưa được lưu lại.
+**Hiện có:** soạn bộ câu hỏi có ảnh hoặc nhập từ CSV, chơi bằng điện thoại, xem lịch sử và xuất kết quả.
 
 ## Chạy
 
@@ -15,9 +15,27 @@ pnpm install
 pnpm start
 ```
 
-Mở http://localhost:3000/host và đặt mật khẩu. Bấm **Mở phòng**, rồi cho mọi người quét mã QR bằng điện thoại cùng Wi-Fi.
+Mở http://localhost:3000/host và đặt mật khẩu. Tạo bộ câu hỏi (hoặc bấm **Thêm bộ mẫu**), bấm **Mở phòng**, rồi cho mọi người quét mã QR bằng điện thoại cùng Wi-Fi.
 
 Trước khi bắt đầu, bấm **Cài đặt** để chỉnh thời gian, đếm ngược, tự chuyển câu và trộn câu hỏi.
+
+## Nhập câu hỏi từ CSV
+
+Bấm **Nhập từ CSV** → **Tải file mẫu**. Mỗi dòng là một câu:
+
+| Cột | Ghi gì |
+|---|---|
+| Câu hỏi | Tối đa 200 ký tự |
+| Đáp án 1-4 | Ít nhất hai đáp án, tối đa 100 ký tự mỗi đáp án. Chỉ ghi "Đúng" và "Sai" thì thành câu đúng/sai |
+| Đáp án đúng | Số thứ tự 1-4, chữ A-D, hoặc chép lại đáp án |
+| Thời gian | Số giây từ 5 đến 240. Để trống là 20, ghi 0 là không giới hạn |
+| Hệ số | 1, 2 hoặc 3 để nhân điểm câu đó. Để trống là 1 |
+
+Trong Excel, hãy lưu với loại **CSV UTF-8** để không lỗi tiếng Việt. Nếu Excel mở file mà dồn hết vào một cột, dùng **Data → From Text/CSV**.
+
+## Dữ liệu
+
+Mọi thứ nằm trong thư mục `data/`: `quiz.sqlite` và ảnh trong `uploads/`. Muốn sao lưu thì tắt server rồi chép cả thư mục.
 
 ## Lệnh
 

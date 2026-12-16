@@ -5,7 +5,9 @@ import { io, type ManagerOptions, type Socket, type SocketOptions } from 'socket
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app.ts';
 import { loadConfig } from '../../src/server/config.ts';
-import { openDb } from '../../src/server/db/index.ts';
+import { getGame, listGames } from '../../src/server/db/history.ts';
+import { openDb, type Db } from '../../src/server/db/index.ts';
+import { createQuiz, deleteQuiz } from '../../src/server/db/quizzes.ts';
 import { attachRealtime } from '../../src/server/realtime/index.ts';
 import {
   DEFAULT_SETTINGS,
@@ -31,6 +33,8 @@ const quiz: Quiz = {
     options: ['a', 'b'].map((o) => ({ id: o, text: o })),
     correctId: 'a',
     timeLimit: 20,
+    multiplier: 1,
+    image: null,
   })),
 };
 
@@ -38,14 +42,17 @@ let server: Server;
 let realtime: ReturnType<typeof attachRealtime>;
 let base: string;
 let cookie: string;
+let quizId: string;
+let db: Db;
 let sockets: Socket[];
 
 beforeEach(async () => {
   sockets = [];
-  const db = openDb(null);
+  db = openDb(null);
+  quizId = createQuiz(db, quiz).id;
   const config = loadConfig({});
   server = serve({ fetch: createApp(config, db).fetch, port: 0, hostname: '127.0.0.1' }) as Server;
-  realtime = attachRealtime(server, { config, db, quiz, pinAttempts: 3, settings: { introSeconds: 0.02, autoAdvance: false } });
+  realtime = attachRealtime(server, { config, db, pinAttempts: 3, settings: { introSeconds: 0.02, autoAdvance: false } });
   if (!server.listening) await new Promise((resolve) => server.once('listening', resolve));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const res = await fetch(`${base}/api/host/setup`, {
@@ -102,7 +109,7 @@ async function openHost() {
   const socket: HostSocket = open('/host', { extraHeaders: { origin: base, cookie } });
   const until = track<HostState | null>(socket);
   const command = (c: Parameters<HostClientEvents['command']>[0]) => socket.emitWithAck('command', c);
-  expect(await command({ type: 'create' })).toEqual({ ok: true });
+  expect(await command({ type: 'create', quizId })).toEqual({ ok: true });
   const state = await until((s) => s !== null);
   if (!state) throw new Error('Thiếu phòng');
   const next = async () => {
@@ -223,7 +230,7 @@ describe('chơi', () => {
     }
     await host.command({ type: 'end' });
     await host.until((s) => s === null);
-    await host.command({ type: 'create' });
+    await host.command({ type: 'create', quizId });
     expect((await host.until((s) => s !== null))?.game.settings).toEqual(settings);
   });
 
@@ -246,6 +253,47 @@ describe('chơi', () => {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     await an.inPhase('leaderboard');
   }, 10_000);
+
+  it('lưu kết quả sau mỗi câu, không phụ thuộc vào việc xóa bộ câu hỏi', async () => {
+    const host = await openHost();
+    const an = await openPlayer(host.pin, 'An');
+    await openPlayer(host.pin, 'Bình');
+    await host.until((s) => s?.game.players.length === 2);
+    await host.next();
+    await an.inPhase('answering');
+    expect(listGames(db)).toEqual([]);
+    await an.socket.emitWithAck('answer', { questionId: '1', optionId: 'a' });
+    await host.inPhase('answering');
+    await host.next();
+    await an.inPhase('reveal');
+
+    const [summary] = listGames(db);
+    expect(summary).toMatchObject({ title: 'Thử', playerCount: 2, endedAt: null });
+    deleteQuiz(db, quizId);
+    await host.command({ type: 'end' });
+    await host.until((s) => s === null);
+    const game = getGame(db, summary?.id ?? '');
+    expect(game?.endedAt).not.toBeNull();
+    expect(game?.questions.map((q) => q.id)).toEqual(['1']);
+    expect(game?.players).toMatchObject([
+      { name: 'An', rank: 1, answers: [{ questionIndex: 0, optionId: 'a', correct: true }] },
+      { name: 'Bình', rank: 2, score: 0, answers: [{ optionId: null, correct: false }] },
+    ]);
+  });
+
+  it('không mở phòng với bộ câu hỏi còn thiếu hoặc không tồn tại', async () => {
+    const socket: HostSocket = open('/host', { extraHeaders: { origin: base, cookie } });
+    const broken = createQuiz(db, {
+      ...quiz,
+      questions: quiz.questions.map((q) => ({ ...q, correctId: '' })),
+    });
+    for (const [id, error] of [[broken.id, 'Còn 2 câu chưa xong'], ['lạ', 'Không tìm thấy']] as const) {
+      expect(await socket.emitWithAck('command', { type: 'create', quizId: id })).toMatchObject({
+        ok: false,
+        error: expect.stringContaining(error),
+      });
+    }
+  });
 
   it('vào lại bằng token thì giữ nguyên điểm', async () => {
     const host = await openHost();

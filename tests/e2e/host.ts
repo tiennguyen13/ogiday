@@ -1,7 +1,23 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { test as base, devices, expect, type BrowserContext, type Page } from '@playwright/test';
 
 export const PASSWORD = 'mật khẩu thử nghiệm';
+
+type Fixtures = { newPhone: (options?: { desktop?: boolean }) => Promise<Page> };
+
+/** `newPhone` mở một điện thoại riêng và tự đóng sau test, để các test sau không bị chậm dần. */
+export const test = base.extend<Fixtures>({
+  newPhone: async ({ browser }, use) => {
+    const contexts: BrowserContext[] = [];
+    await use(async ({ desktop = false } = {}) => {
+      const phone = browser.browserType().name() === 'webkit' ? 'iPhone 15' : 'Pixel 7';
+      const context = await browser.newContext(desktop ? {} : devices[phone]);
+      contexts.push(context);
+      return context.newPage();
+    });
+    await Promise.all(contexts.map((context) => context.close()));
+  },
+});
 
 /** Gom lỗi script và lỗi console. Vi phạm CSP và Trusted Types cũng hiện ra ở đây. */
 export function watchProblems(page: Page, problems: string[]): void {
@@ -25,7 +41,7 @@ export async function signIn(page: Page): Promise<void> {
   const password = page.getByLabel('Mật khẩu', { exact: true });
   await password.fill(PASSWORD);
   await password.press('Enter');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Mở phòng chơi');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Bộ câu hỏi');
 }
 
 /**

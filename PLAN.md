@@ -1,6 +1,6 @@
 # Plan: Ô Gì Đây? (quiz realtime chạy local)
 
-Trạng thái: **xong giai đoạn 1 và 2; giai đoạn 3 chờ thử trên điện thoại thật** · Cập nhật: 2026-12-16
+Trạng thái: **xong giai đoạn 1, 2 và 4; giai đoạn 3 chờ thử trên điện thoại thật** · Cập nhật: 2026-12-16
 
 ## 1. Mục tiêu và phạm vi
 
@@ -14,7 +14,7 @@ Host chạy app trên máy tính và chiếu lên màn hình chung. Người ch�
 | Ngôn ngữ | Tiếng Việt |
 | Internet | Không cần khi chạy; font, ảnh, âm thanh đều nằm trong app |
 
-**Chưa làm trong MVP:** nhiều tài khoản, chơi qua internet, team mode, import Excel, AI tạo câu hỏi, thống kê nâng cao, khôi phục trận đang chơi khi server tắt.
+**Chưa làm trong MVP:** nhiều tài khoản, chơi qua internet, team mode, nhập file Excel (.xlsx), ảnh trong đáp án, AI tạo câu hỏi, thống kê nâng cao, khôi phục trận đang chơi khi server tắt.
 
 ## 2. Kiến trúc
 
@@ -79,7 +79,7 @@ Server là nguồn dữ liệu duy nhất. `game/` không phụ thuộc mạng h
 
 ### Luật
 
-- **Điểm:** trả lời đúng nhận `round(1000 × (1 − t / T / 2))`, tức từ 1000 xuống 500. Sai hoặc không trả lời được 0.
+- **Điểm:** trả lời đúng nhận `round(1000 × (1 − t / T / 2))`, tức từ 1000 xuống 500. Sai hoặc không trả lời được 0. Mỗi câu có hệ số x1, x2 hoặc x3 nhân vào điểm này.
 - **Thời gian `t`:** tính theo lúc server nhận đáp án. Không tin giờ do client gửi.
 - **Hết câu:** khi hết giờ, khi mọi người đang kết nối đã trả lời, hoặc khi host bỏ qua. Một người rớt mạng không tự làm câu kết thúc, để họ kịp quay lại.
 - **Bù trễ:** nhận đáp án tới 300 ms sau khi hết giờ, tính như trả lời ở giây cuối.
@@ -107,8 +107,9 @@ Khi kết nối lại, client nhận một snapshot đầy đủ thay vì phát 
 
 ### Dữ liệu
 
-- `quizzes`, `questions`, `options`, `media`
-- `games`, `game_players`, `game_answers`
+- `quizzes`: câu hỏi và đáp án nằm trong một cột JSON, vì luôn đọc và lưu nguyên bộ; có `revision` để hai tab không ghi đè nhau
+- `games`, `game_players`, `game_answers`: ghi sau mỗi câu
+- Ảnh là file WebP trong `data/uploads`; ảnh không còn dùng được dọn khi khởi động
 - `host_credentials`, `host_sessions`
 
 Mỗi trận lưu một bản sao của quiz, nên sửa quiz sau đó không làm sai lịch sử.
@@ -247,10 +248,11 @@ API chưa được hỗ trợ rộng, như `moveBefore()`, phải có fallback. 
 **Đây là mốc đầu tiên chơi thử được.**
 
 ### Giai đoạn 4: Quản lý quiz
-- [ ] Bảng quiz và trận đấu; ghi kết quả sau mỗi câu
-- [ ] Tạo, sửa, xóa, nhân bản quiz
-- [ ] Sắp xếp câu hỏi, upload ảnh, tự lưu
-- [ ] Xem trước và lịch sử trận
+- [x] Bảng quiz và trận đấu; ghi kết quả sau mỗi câu
+- [x] Tạo, sửa, xóa, nhân bản quiz
+- [x] Sắp xếp câu hỏi, upload ảnh, tự lưu
+- [x] Nhập câu hỏi từ CSV, có file mẫu và báo lỗi từng dòng
+- [x] Xem trước, lịch sử trận và xuất CSV
 
 **Xong khi:** tạo quiz có ảnh từ đầu rồi chơi được; thao tác được hoàn toàn bằng bàn phím.
 
