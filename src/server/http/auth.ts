@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { eq, lte } from 'drizzle-orm';
 import { Hono, type Context, type MiddlewareHandler } from 'hono';
+import { parse as parseCookie } from 'hono/utils/cookie';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
 import { z } from 'zod';
 import { PASSWORD_MAX, PASSWORD_MIN, type HostSession } from '../../shared/auth.ts';
@@ -18,8 +19,9 @@ const anyPassword = z.object({ password: z.string().min(1).max(PASSWORD_MAX) });
 
 const sha256 = (value: string) => createHash('sha256').update(value).digest('hex');
 
-function isAuthenticated(c: Context, db: Db): boolean {
-  const token = getCookie(c, COOKIE);
+/** Nhận header Cookie thô để dùng chung cho HTTP và WebSocket. */
+export function hasHostSession(db: Db, cookieHeader: string | undefined): boolean {
+  const token = parseCookie(cookieHeader ?? '', COOKIE)[COOKIE];
   if (!token) return false;
   const session = db
     .select()
@@ -46,7 +48,7 @@ function startSession(c: Context, db: Db): void {
 
 export function requireHost(db: Db): MiddlewareHandler {
   return async (c, next) => {
-    if (!isAuthenticated(c, db)) return c.json({ error: 'Bạn cần đăng nhập.' }, 401);
+    if (!hasHostSession(db, c.req.header('cookie'))) return c.json({ error: 'Bạn cần đăng nhập.' }, 401);
     await next();
   };
 }
@@ -59,7 +61,7 @@ export function authRoutes(db: Db, remoteAddress: RemoteAddress) {
     .get('/session', (c) =>
       c.json<HostSession>({
         configured: credential() !== undefined,
-        authenticated: isAuthenticated(c, db),
+        authenticated: hasHostSession(db, c.req.header('cookie')),
       }),
     )
     .post('/setup', async (c) => {

@@ -2,8 +2,8 @@
   import type { HostSession } from '../../shared/auth.ts';
   import Button from '../ui/Button.svelte';
   import { api } from './api.ts';
-  import Home from './Home.svelte';
   import PasswordForm from './PasswordForm.svelte';
+  import Dashboard from './Dashboard.svelte';
 
   let session = $state<HostSession>();
   let error = $state('');
@@ -26,7 +26,7 @@
 {:else if !session}
   <main aria-busy="true"><p role="status">Đang tải…</p></main>
 {:else if session.authenticated}
-  <Home onlogout={() => (session = { configured: true, authenticated: false })} />
+  <Dashboard onlogout={() => (session = { configured: true, authenticated: false })} />
 {:else}
   <PasswordForm
     mode={session.configured ? 'login' : 'setup'}

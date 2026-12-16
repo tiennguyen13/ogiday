@@ -15,11 +15,19 @@ export class RateLimiter {
   hit(key: string): number {
     const now = this.#now();
     for (const [k, v] of this.#hits) if (v.resetAt <= now) this.#hits.delete(k);
+    const wait = this.blockedFor(key);
+    if (wait > 0) return wait;
     const entry = this.#hits.get(key) ?? { count: 0, resetAt: now + this.#windowMs };
-    this.#hits.set(key, entry);
-    if (entry.count >= this.#max) return Math.ceil((entry.resetAt - now) / 1000);
     entry.count += 1;
+    this.#hits.set(key, entry);
     return 0;
+  }
+
+  /** Số giây còn bị chặn, không ghi nhận thêm lần thử. */
+  blockedFor(key: string): number {
+    const entry = this.#hits.get(key);
+    const remaining = entry ? entry.resetAt - this.#now() : 0;
+    return entry && entry.count >= this.#max && remaining > 0 ? Math.ceil(remaining / 1000) : 0;
   }
 
   clear(key: string): void {

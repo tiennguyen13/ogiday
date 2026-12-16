@@ -6,11 +6,26 @@ import { hostnameOf, isAllowedHost, isLoopbackAddress, isLoopbackName } from './
 export type RemoteAddress = (c: Context) => string | undefined;
 export const socketAddress: RemoteAddress = (c) => getConnInfo(c).remote.address;
 
+export function isKnownHost(host: string | undefined, config: Config): boolean {
+  const name = hostnameOf(host);
+  return name !== null && isAllowedHost(name, config.extraHosts);
+}
+
+export function isSameOrigin(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin || !host) return false;
+  const expected = URL.parse(`http://${host}`)?.host;
+  return expected !== undefined && URL.parse(origin)?.host === expected;
+}
+
+export function isLocalRequest(host: string | undefined, address: string | undefined): boolean {
+  const name = hostnameOf(host);
+  return name !== null && isLoopbackName(name) && isLoopbackAddress(address);
+}
+
 /** Chặn DNS rebinding: chỉ nhận request gửi tới địa chỉ thật của máy này. */
 export function requireKnownHost(config: Config): MiddlewareHandler {
   return async (c, next) => {
-    const name = hostnameOf(c.req.header('host'));
-    if (!name || !isAllowedHost(name, config.extraHosts)) {
+    if (!isKnownHost(c.req.header('host'), config)) {
       return c.json({ error: 'Địa chỉ truy cập không được phép.' }, 421);
     }
     await next();
@@ -20,9 +35,7 @@ export function requireKnownHost(config: Config): MiddlewareHandler {
 /** Chặn CSRF: request thay đổi dữ liệu phải đến từ chính trang này. */
 export const requireSameOrigin: MiddlewareHandler = async (c, next) => {
   if (c.req.method !== 'GET' && c.req.method !== 'HEAD') {
-    const origin = c.req.header('origin');
-    const host = c.req.header('host')?.toLowerCase();
-    if (!origin || !host || URL.parse(origin)?.host !== URL.parse(`http://${host}`)?.host) {
+    if (!isSameOrigin(c.req.header('origin'), c.req.header('host'))) {
       return c.json({ error: 'Nguồn gửi yêu cầu không hợp lệ.' }, 403);
     }
   }
@@ -30,8 +43,7 @@ export const requireSameOrigin: MiddlewareHandler = async (c, next) => {
 };
 
 export function isLocal(c: Context, remoteAddress: RemoteAddress): boolean {
-  const name = hostnameOf(c.req.header('host'));
-  return name !== null && isLoopbackName(name) && isLoopbackAddress(remoteAddress(c));
+  return isLocalRequest(c.req.header('host'), remoteAddress(c));
 }
 
 /** Trang và API host chỉ mở từ chính máy chạy server, trừ khi bật ALLOW_LAN_HOST. */

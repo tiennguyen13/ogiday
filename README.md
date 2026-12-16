@@ -2,7 +2,7 @@
 
 Quiz realtime chạy trên máy của bạn. Người chơi vào bằng điện thoại cùng Wi-Fi. Lộ trình nằm trong [PLAN.md](PLAN.md).
 
-**Hiện có:** nền tảng, đăng nhập chủ phòng và bộ giao diện. Chưa tạo hay chơi quiz được.
+**Hiện có:** chơi trọn một trận với bộ câu hỏi mẫu. Chưa tự tạo bộ câu hỏi được, và kết quả chưa được lưu lại.
 
 ## Chạy
 
@@ -15,17 +15,17 @@ pnpm install
 pnpm start
 ```
 
-Mở http://localhost:3000/host và đặt mật khẩu. Địa chỉ cho người chơi được in ra trong terminal.
+Mở http://localhost:3000/host và đặt mật khẩu. Bấm **Mở phòng**, rồi cho mọi người quét mã QR bằng điện thoại cùng Wi-Fi.
 
 ## Lệnh
 
 | Lệnh | Việc |
 |---|---|
 | `pnpm start` | Build và chạy |
-| `pnpm dev` | Phát triển: http://localhost:5173, bộ giao diện ở `/kit.html` |
+| `pnpm dev` | Phát triển trên máy này: http://localhost:5173/host (điện thoại cần dùng `pnpm start`), bộ giao diện ở `/kit.html` |
 | `pnpm check` / `pnpm lint` | Kiểm tra type / code |
-| `pnpm test` | Test server |
-| `pnpm test:e2e` | Test trình duyệt; lần đầu chạy `pnpm exec playwright install chromium` |
+| `pnpm test` | Test luật chơi và server |
+| `pnpm test:e2e` | Test trình duyệt; lần đầu chạy `pnpm exec playwright install chromium webkit`. Thêm `BROWSER=webkit` để thử nhân Safari |
 | `pnpm db:generate` | Tạo migration sau khi sửa schema |
 | `pnpm reset-password` | Xóa mật khẩu chủ phòng khi quên |
 
@@ -41,4 +41,5 @@ Mở http://localhost:3000/host và đặt mật khẩu. Địa chỉ cho ngư�
 ## Không vào được từ điện thoại?
 
 - Cho phép Node nhận kết nối khi macOS hỏi, hoặc trong System Settings → Network → Firewall.
+- Máy có nhiều mạng (VPN, Docker): đổi địa chỉ ngay dưới mã PIN ở phòng chờ.
 - Wi-Fi khách thường chặn các thiết bị thấy nhau. Hãy thử mạng khác hoặc hotspot.

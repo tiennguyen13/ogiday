@@ -1,10 +1,12 @@
 <script lang="ts">
   import Button from '../ui/Button.svelte';
   import { focusOnMount } from '../ui/focus.ts';
+  import Panel from '../ui/Panel.svelte';
   import Poster from '../ui/Poster.svelte';
   import { api } from './api.ts';
+  import type { HostRoom } from './room.svelte.ts';
 
-  let { onlogout }: { onlogout: () => void } = $props();
+  let { room, onlogout }: { room: HostRoom; onlogout: () => void } = $props();
   let error = $state('');
 
   async function logout() {
@@ -19,11 +21,19 @@
     <span class="brand">Ô Gì Đây?</span>
     <Button variant="plain" onclick={logout}>Đăng xuất</Button>
   </header>
-  <p class="error" role="alert">{error}</p>
   <main>
-    <div class="art"><Poster /></div>
-    <h1 {@attach focusOnMount}>Chưa có bộ câu hỏi nào</h1>
-    <p>Bộ câu hỏi bạn tạo sẽ nằm ở đây, sẵn sàng để mở trận.</p>
+    <h1 {@attach focusOnMount}>Mở phòng chơi</h1>
+    <Panel>
+      <Poster />
+      <div class="quiz">
+        <div>
+          <h2>Khởi động</h2>
+          <p>Bộ câu hỏi mẫu, 5 câu. Hợp để thử mạng và điện thoại.</p>
+        </div>
+        <Button disabled={!room.online} onclick={() => room.send({ type: 'create' })}>Mở phòng</Button>
+      </div>
+      <p class="error" role="alert">{error || room.error}</p>
+    </Panel>
   </main>
 </div>
 
@@ -41,26 +51,28 @@
   .brand {
     font: 800 var(--text-l) / 1 var(--font-display);
   }
-  .error:empty {
-    display: none;
-  }
-  .error {
-    color: var(--wrong);
-    font-weight: 600;
-  }
   main {
     flex: 1;
     display: grid;
     align-content: center;
-    justify-items: center;
+    gap: var(--space-6);
+    inline-size: min(100%, 40rem);
+    margin-inline: auto;
+    padding-block: var(--space-6);
+  }
+  .quiz {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
     gap: var(--space-4);
-    text-align: center;
   }
-  .art {
-    inline-size: min(100%, 24rem);
-    margin-block-end: var(--space-4);
-  }
-  h1 {
-    font-size: var(--text-xl);
+  .error {
+    color: var(--wrong);
+    font-weight: 600;
+
+    &:empty {
+      display: none;
+    }
   }
 </style>

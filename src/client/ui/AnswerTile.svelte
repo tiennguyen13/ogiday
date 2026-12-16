@@ -42,6 +42,7 @@
       outline-offset: 0.15rem;
     }
     &:disabled:not([aria-pressed='true']) {
+      --tile: var(--surface);
       border-style: dashed;
       box-shadow: none;
       cursor: default;

@@ -21,7 +21,11 @@ export default defineConfig({
     },
   ],
   html: { cspNonce: '__CSP_NONCE__' },
-  server: { proxy: { '/api': server } },
+  server: {
+    // Viết dạng object để Vite giữ nguyên header Host; dạng chuỗi sẽ đổi Host và bị server
+    // từ chối vì không khớp Origin.
+    proxy: { '/api': { target: server }, '/socket.io': { target: server, ws: true } },
+  },
   build: {
     outDir: resolve(import.meta.dirname, 'dist/client'),
     emptyOutDir: true,

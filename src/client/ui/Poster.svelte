@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { ANSWERS } from './answers.ts';
+  import { ANSWER_COLORS } from './answers.ts';
   import Shape from './Shape.svelte';
 </script>
 
 <!-- Tranh trang trí: bốn ô màu in lệch bản như in lụa. -->
 <div class="poster" aria-hidden="true">
-  {#each ANSWERS as { color } (color)}
+  {#each ANSWER_COLORS as color (color)}
     <div class="{color} cell"><Shape {color} /></div>
   {/each}
 </div>
