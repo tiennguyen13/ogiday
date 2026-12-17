@@ -1,4 +1,5 @@
 import { hostname, networkInterfaces } from 'node:os';
+import type { Config } from '../config.ts';
 
 export function lanAddresses(): string[] {
   return Object.values(networkInterfaces())
@@ -10,6 +11,11 @@ export function lanAddresses(): string[] {
 export function isLoopbackAddress(address: string | undefined): boolean {
   if (!address) return false;
   return address === '::1' || /^(::ffff:)?127\./.test(address);
+}
+
+/** Các địa chỉ để người chơi vào, dạng `http://<máy>:<cổng>`. */
+export function joinUrls({ port, publicHosts }: Config): string[] {
+  return (publicHosts.length ? publicHosts : lanAddresses()).map((host) => `http://${host}:${port}`);
 }
 
 /** Tách tên máy khỏi header Host, bỏ cổng. Trả về null nếu không hợp lệ. */

@@ -112,10 +112,13 @@
       }}
       style:translate={drag?.from === i ? `0 ${drag.y}px` : null}
     >
-      <!-- Chỉ dành cho chuột và cảm ứng. Bàn phím dùng hai nút lên/xuống. -->
+      <!-- Chỉ dành cho chuột và cảm ứng. Bàn phím dùng hai nút lên/xuống.
+           Chặn mousedown để việc kéo không bôi đen chữ: gần mép trái, Safari sẽ cuộn theo
+           vùng bôi đen và làm cả trang nảy ngang. -->
       <span
         class="handle"
         aria-hidden="true"
+        onmousedown={(e) => e.preventDefault()}
         onpointerdown={(e) => start(e, i)}
         onpointermove={onmove}
         onpointerup={() => finish(true)}

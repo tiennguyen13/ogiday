@@ -6,11 +6,13 @@ Quiz realtime chạy trên máy của bạn. Người chơi vào bằng điện 
 
 ## Chạy
 
-Cần Node 24.
+Cần [Node 24](https://nodejs.org). Không cần công cụ biên dịch nào khác. Nếu thích Docker, xem [phần dưới](#chạy-bằng-docker).
 
 ```sh
-nvm use            # đọc .nvmrc
-corepack enable    # một lần, để có lệnh pnpm trong Node 24
+git clone https://github.com/tiennguyen13/ogiday.git
+cd ogiday
+nvm install        # bỏ qua nếu `node -v` đã là v24
+corepack enable    # một lần, để có lệnh pnpm
 pnpm install
 pnpm start
 ```
@@ -37,7 +39,46 @@ Trong Excel, hãy lưu với loại **CSV UTF-8** để không lỗi tiếng Vi�
 
 ## Dữ liệu
 
-Mọi thứ nằm trong thư mục `data/`: `quiz.sqlite` và ảnh trong `uploads/`. Muốn sao lưu thì tắt server rồi chép cả thư mục.
+Mọi thứ nằm trong thư mục `data/`: `quiz.sqlite` và ảnh trong `uploads/`.
+
+```sh
+pnpm backup                                # tạo backups/2026-12-31-094500, chạy được khi server đang mở
+pnpm restore backups/2026-12-31-094500     # phải tắt server trước
+```
+
+- `restore` tự sao lưu dữ liệu hiện tại trước khi thay, nên khôi phục nhầm vẫn quay lại được.
+- Muốn chuyển sang máy khác thì chép thư mục sao lưu sang rồi chạy `pnpm restore`.
+- Bản sao lưu có câu hỏi, tên người chơi và mật khẩu đã băm. Đừng để ở nơi công khai.
+- Muốn lưu ra ổ khác: `pnpm backup /Volumes/USB`.
+
+## Chạy bằng Docker
+
+Chạy trực tiếp bằng Node đơn giản hơn. Dùng Docker khi không muốn cài Node.
+
+```sh
+cp .env.example .env     # rồi ghi IP của máy này vào PUBLIC_HOST
+docker compose up -d --build
+```
+
+Trang host ở **http://localhost:3001/host**, khác cổng với bản chạy bằng Node. Cổng này chỉ mở được từ chính máy chạy Docker; điện thoại dùng cổng 3000.
+
+Docker không tự biết IP của máy. Đổi Wi-Fi thì sửa `PUBLIC_HOST` rồi chạy lại `docker compose up -d`.
+
+Dữ liệu nằm trong volume `data`. `docker compose down` giữ lại dữ liệu, còn `docker compose down -v` **xóa hết**.
+
+```sh
+# Sao lưu, rồi chép ra thư mục backups/ trên máy
+docker compose exec app node scripts/backup.ts
+docker compose cp app:/data/backups .
+
+# Khôi phục một bản đang có trong volume
+docker compose stop
+docker compose run --rm app node scripts/restore.ts /data/backups/2026-12-31-094500
+docker compose up -d
+
+# Quên mật khẩu
+docker compose exec app node scripts/reset-password.ts
+```
 
 ## Lệnh
 
@@ -47,7 +88,9 @@ Mọi thứ nằm trong thư mục `data/`: `quiz.sqlite` và ảnh trong `uploa
 | `pnpm dev` | Phát triển trên máy này: http://localhost:5173/host (điện thoại cần dùng `pnpm start`), bộ giao diện ở `/kit.html` |
 | `pnpm check` / `pnpm lint` | Kiểm tra type / code |
 | `pnpm test` | Test luật chơi và server |
-| `pnpm test:e2e` | Test trình duyệt; lần đầu chạy `pnpm exec playwright install chromium webkit`. Thêm `BROWSER=webkit` để thử nhân Safari |
+| `pnpm test:e2e` | Test trình duyệt; lần đầu chạy `pnpm exec playwright install chromium firefox webkit`. Thêm `BROWSER=firefox` hoặc `BROWSER=webkit` để đổi trình duyệt |
+| `pnpm test:load` | Test tải 100 người, gồm cả phòng rớt mạng rồi vào lại. Đổi số người bằng `PLAYERS=200` |
+| `pnpm backup` / `pnpm restore` | Sao lưu / khôi phục, xem [Dữ liệu](#dữ-liệu) |
 | `pnpm db:generate` | Tạo migration sau khi sửa schema |
 | `pnpm reset-password` | Xóa mật khẩu chủ phòng khi quên |
 
@@ -56,7 +99,10 @@ Mọi thứ nằm trong thư mục `data/`: `quiz.sqlite` và ảnh trong `uploa
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `PORT` | `3000` | Cổng |
-| `DATA_DIR` | `data` | Nơi lưu SQLite |
+| `DATA_DIR` | `data` | Nơi lưu SQLite và ảnh |
+| `BACKUP_DIR` | `backups` | Nơi `pnpm backup` ghi vào |
+| `PUBLIC_HOST` | IP tự dò | Địa chỉ ghi vào mã QR, cách nhau bằng dấu phẩy |
+| `ADMIN_PORT` | | Cổng riêng cho trang host, dành cho Docker. Ai vào được cổng này đều được coi là đang ngồi ở máy host, nên đừng mở nó ra mạng |
 | `EXTRA_HOSTS` | | Tên máy bổ sung được phép, cách nhau bằng dấu phẩy |
 | `ALLOW_LAN_HOST` | | Đặt `1` để mở trang host từ máy khác. Mật khẩu sẽ đi qua Wi-Fi không mã hóa |
 

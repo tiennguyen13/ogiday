@@ -153,6 +153,17 @@ describe('quyền truy cập', () => {
     expect(await outcome(open('/host', { extraHeaders: { origin: base, cookie } }))).toBe('unauthorized');
   });
 
+  it('tab host khác không nhận thêm trạng thái sau khi đăng xuất', async () => {
+    const host = await openHost();
+    const states: unknown[] = [];
+    host.socket.on('state', (state) => states.push(state));
+    const closed = new Promise((resolve) => host.socket.on('disconnect', resolve));
+    await fetch(`${base}/api/host/logout`, { method: 'POST', headers: { origin: base, cookie } });
+    await openPlayer(host.pin, 'An');
+    expect(await closed).toBe('io server disconnect');
+    expect(states).toEqual([]);
+  });
+
   it('chặn dò PIN, kể cả khi cuối cùng nhập đúng', async () => {
     const { pin } = await openHost();
     const wrong = pin === '000000' ? '000001' : '000000';
@@ -173,6 +184,30 @@ describe('quyền truy cập', () => {
     raw.emit('answer');
     raw.emit('clock', 'không phải hàm');
     expect(await socket.emitWithAck('clock')).toBeGreaterThan(0);
+  });
+
+  it('gói tin thô dị dạng không làm server chết', async () => {
+    const packets = [
+      '40/play,"chuỗi"', '40/play,[1]', '40/play,null', '40/play,{"token":{"a":1}}', '40/la,', '40/__proto__,',
+      '42/play,["disconnect"]', '42/play,["error","x"]', '42/play,[]', '42/play,{}', '42/play,["join"',
+      '451-/play,["answer",{"_placeholder":true,"num":0}]', '99999', '4', '',
+    ];
+    for (const packet of packets) {
+      // `headers` là phần mở rộng của Node, không có trong kiểu chuẩn của trình duyệt.
+      const options = { headers: { origin: base } } as unknown as string[];
+      const raw = new WebSocket(`${base.replace('http', 'ws')}/socket.io/?EIO=4&transport=websocket`, options);
+      await new Promise((resolve, reject) => {
+        raw.onopen = resolve;
+        raw.onerror = reject;
+      });
+      raw.send('40/play,');
+      raw.send(packet);
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      raw.close();
+    }
+    expect((await fetch(`${base}/api/health`)).status).toBe(200);
+    const host = await openHost();
+    expect((await openPlayer(host.pin, 'An')).joined.ok).toBe(true);
   });
 
   it('làm sạch tên và từ chối tên rỗng', async () => {

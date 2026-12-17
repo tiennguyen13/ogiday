@@ -151,8 +151,14 @@ test('nhập CSV, báo dòng lỗi, rồi sắp xếp bằng nút và kéo thả
     const a = await handle(from).boundingBox();
     const b = await handle(to).boundingBox();
     if (!a || !b) throw new Error('Không thấy tay cầm');
-    await page.mouse.move(a.x + 10, a.y + 10);
-    await page.mouse.down();
+    // Playwright 1.66 trên WebKit thỉnh thoảng giao sự kiện chuột với tọa độ ngang sai (ví dụ
+    // x=1755 thay vì 44), nên cú nhấn trượt khỏi tay cầm. Nhấn lại tới khi câu được nhấc lên.
+    for (let attempt = 0; ; attempt++) {
+      await page.mouse.move(a.x + 10, a.y + 10);
+      await page.mouse.down();
+      if ((await list.locator('li.lifted').count()) === 1 || attempt === 3) break;
+      await page.mouse.up();
+    }
     await page.mouse.move(b.x + 10, b.y + (to > from ? b.height - 2 : 2), { steps: 8 });
     await release();
   };
@@ -164,6 +170,8 @@ test('nhập CSV, báo dòng lỗi, rồi sắp xếp bằng nút và kéo thả
   await expect.poll(order).toEqual(['1. Ba', '2. Bốn', '3. Một']);
   await drag(0, 2, () => page.mouse.up());
   await expect.poll(order).toEqual(['1. Bốn', '2. Một', '3. Ba']);
+  // Kéo mà bôi đen chữ thì Safari cuộn ngang cả trang, và lần kéo sau bấm trượt.
+  expect(await page.evaluate(() => String(getSelection()))).toBe('');
   await page.waitForTimeout(250);
   await drag(2, 0, () => page.mouse.up());
   await expect.poll(order).toEqual(['1. Ba', '2. Bốn', '3. Một']);

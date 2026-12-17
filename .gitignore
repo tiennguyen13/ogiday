@@ -5,6 +5,7 @@ dist/
 
 # Dữ liệu chạy app: mật khẩu đã hash, phiên, ảnh upload
 data/
+backups/
 *.sqlite
 *.sqlite-*
 

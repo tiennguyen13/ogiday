@@ -1,6 +1,6 @@
 # Plan: Ô Gì Đây? (quiz realtime chạy local)
 
-Trạng thái: **xong phần code của giai đoạn 1 đến 5; còn chờ thử trên điện thoại thật và với VoiceOver** · Cập nhật: 2026-12-16
+Trạng thái: **xong phần code của cả 6 giai đoạn; còn chờ thử trên điện thoại thật, VoiceOver và Firefox** · Cập nhật: 2026-12-17
 
 ## 1. Mục tiêu và phạm vi
 
@@ -217,7 +217,20 @@ API chưa được hỗ trợ rộng, như `moveBefore()`, phải có fallback. 
 | Spam event | Zod cho mọi event, giới hạn kích thước và tần suất |
 | Lộ mật khẩu | Hash bằng `scrypt`, cookie `HttpOnly` + `SameSite=Strict` |
 
-**Giới hạn đã biết:** điện thoại kết nối bằng HTTP, nên người cùng Wi-Fi có thể nghe lén nickname, token và đáp án. Mật khẩu host không đi qua Wi-Fi khi dùng `localhost`. HTTPS là tùy chọn sau MVP vì điện thoại phải tin cậy chứng chỉ.
+**Rà soát giai đoạn 6** (2026-12-17):
+
+- `pnpm audit` không có lỗ hổng. Test thêm gói tin Socket.IO dị dạng, kể cả event `error` và `disconnect` giả.
+- Đăng xuất hay hết phiên thì tab host khác bị ngắt ở lần gửi trạng thái kế tiếp, không nhận thêm thông tin phòng.
+- Docker: mọi kết nối mang địa chỉ NAT, nên trang host dùng cổng riêng `ADMIN_PORT`, chỉ publish ra `127.0.0.1`. Có test giả lập NAT: gọi bằng IP LAN nhưng ghi Host là `localhost` vẫn bị chặn ở cổng người chơi.
+- Docker: cả phòng có thể chung một địa chỉ, nên giới hạn sai PIN nâng từ 10 lên 60 lần mỗi phút. Dò hết một triệu mã vẫn mất nhiều ngày.
+- Container chạy bằng user thường, file hệ thống chỉ đọc, bỏ mọi capability.
+- Bản sao lưu bỏ phiên đăng nhập, quyền file `0600`, thư mục `0700`.
+
+**Giới hạn đã biết:**
+
+- Người trong Wi-Fi có thể mở hàng nghìn kết nối hoặc chiếm chỗ bằng tên giả. Host khóa phòng và mời ra được, nhưng chưa giới hạn số kết nối theo địa chỉ, vì trong Docker cả phòng chung một địa chỉ.
+- Cookie host gửi cho mọi app khác chạy trên `localhost` của máy, vì cookie không phân biệt cổng.
+- Điện thoại kết nối bằng HTTP, nên người cùng Wi-Fi có thể nghe lén nickname, token và đáp án. Mật khẩu host không đi qua Wi-Fi khi dùng `localhost`. HTTPS là tùy chọn sau MVP vì điện thoại phải tin cậy chứng chỉ.
 
 ## 7. Các giai đoạn
 
@@ -267,12 +280,32 @@ API chưa được hỗ trợ rộng, như `moveBefore()`, phải có fallback. 
 **Xong khi:** đạt mục tiêu ở mục 5, axe không báo lỗi, đã thử VoiceOver.
 
 ### Giai đoạn 6: Kiểm tra và đóng gói
-- [ ] E2E trên Chromium, Firefox, WebKit
-- [ ] Test tải 100 người, gồm kết nối lại đồng loạt
-- [ ] Rà soát bảo mật
-- [ ] Docker, backup/restore, README
+- [x] E2E trên Chromium và WebKit
+- [ ] E2E trên Firefox: xem ghi chú bên dưới
+- [x] Test tải 100 người, gồm kết nối lại đồng loạt
+- [x] Rà soát bảo mật
+- [x] Docker, backup/restore, README
 
 **Xong khi:** mọi test đạt; người mới cài và mở được phòng chỉ với README.
+
+Kết quả `pnpm test:load` trên MacBook, server và người chơi chung một máy:
+
+| Đo | 100 người (p95) | 200 người (p95) | Mục tiêu |
+|---|---|---|---|
+| Xác nhận đáp án, mọi người gửi cùng lúc | 5,6 ms | 14,4 ms | ≤ 50 ms |
+| Câu hỏi tới mọi máy | 2,9 ms | 7,6 ms | |
+| Cả phòng rớt mạng rồi vào lại | 20 ms | 37 ms | |
+| Cùng tải trang người chơi | 207 ms | 387 ms | |
+
+Không ai mất điểm hay đáp án sau khi rớt mạng; lịch sử khớp điểm trên màn hình. Server dùng khoảng 500 MB RAM (phần lớn là lúc băm mật khẩu) và 2 giây CPU cho cả trận.
+
+Đã thử như người mới: chép repo ra thư mục trống, làm theo README, chạy được ngay. `better-sqlite3` dùng bản dựng sẵn, không cần Python hay công cụ C++.
+
+**Ghi chú E2E:**
+
+- WebKit được chạy lại một lần nếu lỗi. Playwright 1.66 thỉnh thoảng giao chuột cho WebKit với tọa độ ngang sai (đo được x=1755 khi gửi x=44), làm khoảng 1/100 lần chạy bấm trượt. Khi tìm lỗi này đã sửa thêm: kéo câu hỏi không còn bôi đen chữ.
+- Firefox: 13/14 test đạt ở lần chạy đầu. Test chơi trận lỗi chập chờn khoảng 1/5 lần: điện thoại hiện "Đã chốt" ngay, nhưng server nhận đáp án trễ 0,7-8 giây, nên màn host chưa kịp hiện "1/3". Đã loại trừ: trang bị hãm timer, axe mở trang phụ, chu kỳ ping. Chưa rõ do app hay do Firefox khi Playwright điều khiển. Cần thử bằng Firefox thật trên Android.
+- Test lỗi giữa trận để lại phòng mở, làm các test sau trong cùng lượt chạy lỗi theo.
 
 ## 8. Rủi ro
 
