@@ -18,8 +18,8 @@
     align-items: center;
     gap: var(--space-4);
     inline-size: 100%;
-    min-block-size: 5.5rem;
-    padding: var(--space-4);
+    min-block-size: var(--tile-min, 5rem);
+    padding: var(--space-2) var(--space-4);
     border: var(--line);
     border-radius: var(--radius);
     background: var(--tile);
@@ -55,7 +55,8 @@
     min-inline-size: 0;
   }
   .shape {
-    font-size: 2.5rem;
+    flex: none;
+    font-size: var(--shape-size, 2.5rem);
   }
   .coral {
     --tile: var(--coral);

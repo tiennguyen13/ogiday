@@ -1,4 +1,4 @@
-import { asc, desc, eq } from 'drizzle-orm';
+import { asc, desc, eq, sql } from 'drizzle-orm';
 import type { Question } from '../../shared/game.ts';
 import type { GameDetail, GameSummary } from '../../shared/history.ts';
 import type { Round } from '../game/game.ts';
@@ -46,6 +46,9 @@ export function listGames(db: Db): GameSummary[] {
       startedAt: games.startedAt,
       endedAt: games.endedAt,
       playerCount: db.$count(gamePlayers, eq(gamePlayers.gameId, games.id)),
+      playedCount: sql<number>`(select coalesce(max(${gameAnswers.questionIndex}) + 1, 0)
+        from ${gameAnswers} where ${gameAnswers.gameId} = ${games.id})`,
+      questionCount: sql<number>`json_array_length(${games.questions})`,
     })
     .from(games)
     .orderBy(desc(games.startedAt))
@@ -76,6 +79,8 @@ export function getGame(db: Db, id: string): GameDetail | undefined {
     startedAt: game.startedAt.getTime(),
     endedAt: game.endedAt?.getTime() ?? null,
     playerCount: players.length,
+    playedCount: played,
+    questionCount: game.questions.length,
     questions: upgradeQuestions(game.questions.slice(0, played)),
     players: players.map((p, i) => {
       const prev = players[i - 1];

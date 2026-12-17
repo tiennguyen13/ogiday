@@ -230,6 +230,29 @@ describe('người chơi', () => {
     expect(view('y').score).toBe(1000);
   });
 
+  it('bảng xếp hạng ghi điểm vừa cộng và hạng trước đó', () => {
+    const { game, next, wait, begin } = create(quiz(question('1'), question('2'), question('3')));
+    begin('x', 'y');
+    game.answer('x', '1', 'a');
+    game.answer('y', '1', 'b');
+    next();
+    expect(game.hostView().ranking).toMatchObject([
+      { id: 'x', gained: 1000, previousRank: null },
+      { id: 'y', gained: 0, previousRank: null },
+    ]);
+    next();
+    wait(3000);
+    game.answer('y', '2', 'a');
+    wait(5000);
+    game.answer('x', '2', 'b');
+    next();
+    // Bằng điểm và bằng thời gian nên cùng hạng 1.
+    expect(game.hostView().ranking).toMatchObject([
+      { id: 'x', rank: 1, gained: 0, previousRank: 1 },
+      { id: 'y', rank: 1, gained: 1000, previousRank: 2 },
+    ]);
+  });
+
   it('đồng điểm thì nhanh hơn xếp trên, y hệt nhau thì cùng hạng', () => {
     const { game, view, wait, begin } = create(quiz(question('1', 'a', null)));
     begin('x', 'y', 'z', 'w');
@@ -345,6 +368,40 @@ describe('cài đặt', () => {
     const { game, begin } = create();
     begin('x');
     expect(() => game.setSettings(game.settings)).toThrow('trước khi bắt đầu');
+  });
+});
+
+describe('podium', () => {
+  const places = (game: Game) => game.hostView().ranking.map((p) => [p.id, p.podiumPlace]);
+
+  it('người đồng hạng cùng lên bục, và host với điện thoại luôn khớp nhau', () => {
+    const { game, view, next, begin } = create(quiz(question('1', 'a', null)));
+    begin('a', 'b', 'c', 'd', 'e');
+    ['a', 'b', 'c', 'd'].forEach((id) => game.answer(id, '1', 'a'));
+    game.answer('e', '1', 'b');
+    next();
+    expect(game.phase).toBe('podium');
+    expect(places(game)).toEqual([['a', 1], ['b', 1], ['c', 1], ['d', 1], ['e', null]]);
+    for (const [id, place] of places(game)) expect(view(String(id)).podiumPlace).toBe(place);
+  });
+
+  it('không ai ghi điểm thì không ai lên bục', () => {
+    const { game, next, begin } = create(quiz(question('1')));
+    begin('x', 'y');
+    next();
+    next();
+    expect(places(game)).toEqual([['x', null], ['y', null]]);
+  });
+
+  it('gửi kèm giờ server và lúc bắt đầu để tính phần còn lại khi vào lại', () => {
+    const { game, view, next, begin } = create(quiz(question('1')));
+    begin('x');
+    game.answer('x', '1', 'a');
+    next();
+    const started = now;
+    now += 5000;
+    expect(game.hostView()).toMatchObject({ startedAt: started, now: started + 5000 });
+    expect(view('x')).toMatchObject({ startedAt: started, now: started + 5000 });
   });
 });
 

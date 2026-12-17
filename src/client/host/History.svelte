@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { GameSummary } from '../../shared/history.ts';
   import { focusOnMount } from '../ui/focus.ts';
-  import { formatDate } from '../ui/format.ts';
+  import { formatDate, playedText } from '../ui/format.ts';
   import { api } from './api.ts';
 
   let games = $state.raw<GameSummary[]>();
@@ -25,8 +25,7 @@
       <li>
         <h2><a href="#/lich-su/{game.id}">{game.title}</a></h2>
         <p>
-          {formatDate(game.startedAt)} · {game.playerCount} người chơi
-          {#if game.endedAt === null}· Đang chơi hoặc dừng giữa chừng{/if}
+          {formatDate(game.startedAt)} · {game.playerCount} người chơi · {playedText(game)}
         </p>
       </li>
     {/each}

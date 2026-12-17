@@ -12,6 +12,10 @@
     level?: 'h1' | 'h4';
   };
   let { game, question, level = 'h1' }: Props = $props();
+
+  // Chữ dài thì thu nhỏ, để câu hỏi và đáp án cùng nằm gọn trên màn hình chiếu.
+  const longText = $derived(question.text.length > 70);
+  const longOptions = $derived(question.options.some((o) => o.text.length > 28));
 </script>
 
 <div class="question">
@@ -22,7 +26,7 @@
         <Multiplier value={question.multiplier} />
       </p>
     {/if}
-    <svelte:element this={level} class="title">{question.text}</svelte:element>
+    <svelte:element this={level} class={['title', longText && 'long']} style:view-transition-name="question">{question.text}</svelte:element>
   </header>
 
   {#if game.phase === 'intro' && game.endsAt !== null && game.duration !== null}
@@ -42,14 +46,21 @@
 
   <div class={['body', question.image && 'with-image']}>
   {#if question.image}
-    <img src="/media/{question.image.id}.webp" alt={question.image.alt} />
+    <img
+      src="/media/{question.image.id}.webp"
+      alt={question.image.alt}
+      style:view-transition-name="picture"
+    />
   {/if}
   {#if question.options.length > 0}
-    <ul>
+    <ul class={{ long: longOptions }}>
       {#each question.options as option, i (option.id)}
         {@const color = answerColor(question.kind, i)}
         {@const correct = game.reveal?.correctId === option.id}
-        <li class={[color, game.reveal && (correct ? 'correct' : 'wrong')]}>
+        <li
+          class={[color, game.reveal && (correct ? 'correct' : 'wrong')]}
+          style:view-transition-name="answer-{i}"
+        >
           <span class="shape"><Shape {color} /></span>
           <span class="text">{option.text}</span>
           {#if game.reveal}
@@ -69,7 +80,8 @@
   .question {
     display: grid;
     align-content: center;
-    gap: clamp(var(--space-6), 4vw, var(--space-12));
+    /* Co theo chiều cao, vì laptop và máy chiếu rộng nhưng thấp. */
+    gap: clamp(var(--space-3), 3.5dvh, var(--space-12));
   }
   header {
     display: grid;
@@ -85,9 +97,13 @@
   }
   .title {
     margin: 0;
-    font: 800 var(--text-2xl) / 1.12 var(--font-display);
+    font: 800 clamp(1.75rem, 7dvh, var(--text-2xl)) / 1.12 var(--font-display);
     letter-spacing: -0.02em;
     text-wrap: balance;
+
+    &.long {
+      font-size: clamp(1.25rem, 4dvh, var(--text-xl));
+    }
   }
   .progress {
     display: grid;
@@ -107,10 +123,13 @@
       }
       &.with-image ul {
         grid-template-columns: 1fr;
-        gap: var(--space-4);
       }
       &.with-image li {
-        min-block-size: 4.5rem;
+        min-block-size: clamp(3.25rem, 9dvh, 6rem);
+        padding-block: var(--space-1);
+      }
+      &.with-image ul {
+        gap: clamp(var(--space-2), 2dvh, var(--space-4));
       }
     }
   }
@@ -140,7 +159,7 @@
     border-radius: var(--radius);
     background: var(--tile);
     box-shadow: var(--lift) var(--lift) 0 var(--ink);
-    font: 700 var(--text-xl) / 1.2 var(--font-display);
+    font: 700 clamp(1.25rem, 4.5dvh, var(--text-xl)) / 1.2 var(--font-display);
 
     &.wrong {
       --tile: var(--surface);
@@ -152,11 +171,15 @@
       outline-offset: 0.2rem;
     }
   }
+  .long li {
+    font-size: clamp(1.125rem, 2.8dvh, 2rem);
+  }
   .text {
     flex: 1;
     min-inline-size: 0;
   }
   .shape {
+    flex: none;
     font-size: 1.4em;
   }
   .count {

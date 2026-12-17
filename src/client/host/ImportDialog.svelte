@@ -36,7 +36,7 @@
     }
     try {
       result = importQuestions(decodeCsv(new Uint8Array(await file.arrayBuffer())));
-      title = file.name.replace(/\.[^.]+$/, '').slice(0, TITLE_MAX) || 'Bộ câu hỏi mới';
+      title = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ').trim().slice(0, TITLE_MAX) || 'Bộ câu hỏi mới';
     } catch (e) {
       if (!(e instanceof CsvError)) throw e;
       error = e.message;

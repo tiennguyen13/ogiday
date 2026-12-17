@@ -1,21 +1,51 @@
 <script lang="ts">
   import type { HostView } from '../../shared/game.ts';
+  import { serverNow } from '../ui/clock.ts';
+  import CountUp from '../ui/CountUp.svelte';
+  import { reducedMotion, viewTransition } from '../ui/motion.ts';
 
   let { game }: { game: HostView } = $props();
 
-  const number = new Intl.NumberFormat('vi');
-  const final = $derived(game.phase === 'podium');
-  const shown = $derived(game.ranking.slice(0, final ? 3 : 5));
+  const SETTLE_MS = 900;
+
+  const top = $derived(game.ranking.slice(0, 5));
+  /** Hiện thứ tự cũ một nhịp rồi mới đổi chỗ, để mọi người thấy ai vừa vượt lên. */
+  const remaining = () => game.startedAt + SETTLE_MS - serverNow();
+  const replayed = remaining() <= 0;
+  let settled = $state(replayed || reducedMotion());
+  const shown = $derived(
+    settled
+      ? top
+      : [...top].sort((a, b) => (a.previousRank ?? a.rank) - (b.previousRank ?? b.rank)),
+  );
+
+  $effect(() => {
+    if (settled) return;
+    const timer = setTimeout(() => viewTransition(() => (settled = true)), remaining());
+    return () => clearTimeout(timer);
+  });
 </script>
 
 <div class="ranking">
-  <h1>{final ? 'Lên bục nào!' : 'Bảng xếp hạng'}</h1>
-  <ol class:final>
+  <h1>Bảng xếp hạng</h1>
+  <ol>
     {#each shown as player (player.id)}
-      <li class="rank-{player.rank}">
-        <span class="rank"><span class="sr-only">Hạng </span>{player.rank}</span>
+      {@const climbed = player.previousRank === null ? 0 : player.previousRank - player.rank}
+      <li
+        class={{ leader: settled && player.rank === 1 }}
+        style:view-transition-name="player-{player.id}"
+      >
+        <span class="rank">
+          <span class="sr-only">Hạng </span>{settled ? player.rank : (player.previousRank ?? '·')}
+        </span>
         <span class="name">{player.name}</span>
-        <span class="score">{number.format(player.score)}<span class="sr-only"> điểm</span></span>
+        {#if settled && climbed > 0}
+          <span class="climbed">▲ {climbed}<span class="sr-only"> bậc</span></span>
+        {/if}
+        <span class="score">
+          <CountUp from={replayed ? player.score : player.score - player.gained} to={player.score} />
+          <span class="sr-only"> điểm</span>
+        </span>
       </li>
     {/each}
   </ol>
@@ -46,18 +76,8 @@
     background: var(--surface);
     font: 700 var(--text-xl) / 1.3 var(--font-display);
   }
-  .final li {
-    padding-block: var(--space-6);
-    box-shadow: var(--lift) var(--lift) 0 var(--ink);
-  }
-  .rank-1 {
+  .leader {
     background: var(--sun);
-  }
-  .final .rank-2 {
-    background: var(--sky);
-  }
-  .final .rank-3 {
-    background: var(--coral);
   }
   .rank {
     min-inline-size: 1.2em;
@@ -65,6 +85,15 @@
   .name {
     flex: 1;
     min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .climbed {
+    padding: 0.1em 0.6em;
+    border-radius: 99rem;
+    background: var(--ink);
+    color: var(--paper);
+    font-size: var(--text-l);
+    white-space: nowrap;
   }
   .score {
     font-variant-numeric: tabular-nums;
