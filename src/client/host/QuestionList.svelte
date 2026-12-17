@@ -79,6 +79,11 @@
     update();
   }
 
+  /** Sự kiện này có thể tới trễ, sau khi lần kéo kế tiếp đã bắt đầu. Khi đó phải bỏ qua. */
+  function onlost(event: PointerEvent & { currentTarget: HTMLElement }) {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) finish(false);
+  }
+
   function finish(drop: boolean) {
     if (!drag) return;
     const { from, to } = drag;
@@ -115,7 +120,7 @@
         onpointermove={onmove}
         onpointerup={() => finish(true)}
         onpointercancel={() => finish(false)}
-        onlostpointercapture={() => finish(false)}>⠿</span
+        onlostpointercapture={onlost}>⠿</span
       >
       <button
         type="button"

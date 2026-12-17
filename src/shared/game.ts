@@ -74,6 +74,10 @@ type Common = {
   step: number;
   questionNumber: number;
   questionCount: number;
+  /** Giờ server lúc gửi, để client ước lượng đồng hồ ngay từ tin đầu tiên. */
+  now: number;
+  /** Giờ server khi giai đoạn hiện tại bắt đầu. */
+  startedAt: number;
   /** Giờ server khi giai đoạn hiện tại kết thúc; null nếu chờ host. */
   endsAt: number | null;
   /** Độ dài của giai đoạn có đếm ngược, tính bằng giây. */
@@ -91,7 +95,23 @@ export type PublicQuestion = {
   image: QuestionImage | null;
 };
 
-export type RankedPlayer = { id: string; name: string; score: number; rank: number };
+/** Bục mà người chơi đứng. Người đồng hạng đứng chung; 0 điểm thì không lên bục. */
+export type PodiumPlace = 1 | 2 | 3 | null;
+
+export type RankedPlayer = {
+  id: string;
+  name: string;
+  score: number;
+  rank: number;
+  /** Điểm vừa được cộng ở câu gần nhất. */
+  gained: number;
+  /** Hạng trước câu gần nhất; null ở câu đầu tiên. */
+  previousRank: number | null;
+  podiumPlace: PodiumPlace;
+};
+
+/** Lúc công bố hạng 1, 2, 3 trên podium, tính từ khi mở màn hình. */
+export const PODIUM_STEPS_MS = [2800, 1600, 500] as const;
 
 export type HostView = Common & {
   title: string;
@@ -110,6 +130,7 @@ export type PlayerView = Common & {
   name: string;
   score: number;
   rank: number;
+  podiumPlace: PodiumPlace;
   playerCount: number;
   question: PublicQuestion | null;
   answeredId: string | null;

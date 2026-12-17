@@ -6,7 +6,7 @@ import type {
   PlayerServerEvents,
   PlayerView,
 } from '../../shared/game.ts';
-import { syncClock } from '../ui/clock.ts';
+import { seedClock, syncClock } from '../ui/clock.ts';
 
 const TOKEN_KEY = 'ogiday.token';
 const PROBE_MS = 2000;
@@ -89,6 +89,7 @@ export class PlayerSession {
     if (!question || this.chosenId) return;
     this.notice = '';
     this.#pending = { questionId: question.id, optionId };
+    vibrate(20);
     this.#send();
   }
 
@@ -115,7 +116,11 @@ export class PlayerSession {
   }
 
   #onState(view: PlayerView): void {
+    seedClock(view.now);
     if (view.step !== this.view?.step) this.notice = '';
+    if (view.phase === 'reveal' && this.view?.phase === 'answering') {
+      vibrate(view.result?.correct ? [40, 60, 40] : 120);
+    }
     this.resuming = false;
     this.view = view;
     if (view.phase === 'ended') this.#setToken(null);
@@ -157,6 +162,11 @@ export class PlayerSession {
       // Trình duyệt chặn lưu trữ: vẫn chơi được, chỉ không vào lại được sau khi tải lại trang.
     }
   }
+}
+
+/** Có trên Android; iPhone không hỗ trợ và sẽ bỏ qua. */
+function vibrate(pattern: number | number[]): void {
+  if (!document.hidden) navigator.vibrate?.(pattern);
 }
 
 function readToken(): string | null {

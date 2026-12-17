@@ -8,6 +8,12 @@
   let { route, online, onlogout, children }: Props = $props();
 
   let error = $state('');
+  const TITLES: Record<Route['page'], string> = {
+    library: 'Bộ câu hỏi',
+    quiz: 'Soạn câu hỏi',
+    history: 'Lịch sử',
+    game: 'Kết quả trận',
+  };
   const inHistory = $derived(route.page === 'history' || route.page === 'game');
 
   async function logout() {
@@ -17,12 +23,14 @@
   }
 </script>
 
+<svelte:head><title>{TITLES[route.page]} | Ô Gì Đây?</title></svelte:head>
+
 <div class="page">
   <header>
     <span class="brand">Ô Gì Đây?</span>
     <nav aria-label="Chính">
-      <a href="#/" aria-current={inHistory ? undefined : 'page'}>Bộ câu hỏi</a>
-      <a href="#/lich-su" aria-current={inHistory ? 'page' : undefined}>Lịch sử</a>
+      <a href="#/" aria-current={inHistory ? undefined : route.page === 'library' ? 'page' : 'true'}>Bộ câu hỏi</a>
+      <a href="#/lich-su" aria-current={inHistory ? (route.page === 'history' ? 'page' : 'true') : undefined}>Lịch sử</a>
     </nav>
     <Button variant="plain" onclick={logout}>Đăng xuất</Button>
   </header>
@@ -44,9 +52,20 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-3) var(--space-8);
+    /* Cùng bề rộng với nội dung để logo và tiêu đề thẳng hàng. */
+    inline-size: min(100%, 76rem);
+    margin-inline: auto;
+
+    @media (width < 34rem) {
+      gap: var(--space-2);
+    }
   }
   .brand {
     font: 800 var(--text-l) / 1 var(--font-display);
+
+    @media (width < 34rem) {
+      display: none;
+    }
   }
   nav {
     display: flex;
@@ -57,7 +76,7 @@
     display: inline-flex;
     align-items: center;
     min-block-size: 3rem;
-    padding-inline: var(--space-4);
+    padding-inline: clamp(var(--space-2), 2vw, var(--space-4));
     border-block-end: 0.2rem solid transparent;
     color: inherit;
     font-weight: 600;

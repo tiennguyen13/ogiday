@@ -4,6 +4,7 @@
   import AnswerTile from '../ui/AnswerTile.svelte';
   import Button from '../ui/Button.svelte';
   import Countdown from '../ui/Countdown.svelte';
+  import Finale from './Finale.svelte';
   import { focusOnMount } from '../ui/focus.ts';
   import Multiplier from '../ui/Multiplier.svelte';
   import type { PlayerSession } from './session.svelte.ts';
@@ -87,14 +88,14 @@
         {/if}
         <p>{isLast ? 'Chờ kết quả chung cuộc…' : 'Chờ câu tiếp theo…'}</p>
       </section>
-    {:else if view.phase === 'podium' || view.phase === 'ended'}
+    {:else if view.phase === 'podium'}
+      <section class="center"><Finale {view} /></section>
+    {:else if view.phase === 'ended'}
       <section class="center">
-        <p class="eyebrow">{view.phase === 'podium' ? 'Chung cuộc' : 'Trận đã kết thúc'}</p>
+        <p class="eyebrow">Trận đã kết thúc</p>
         <h1 {@attach focusOnMount}>Hạng {view.rank}/{view.playerCount}</h1>
         <p class="big">{number.format(view.score)} điểm</p>
-        {#if view.phase === 'ended'}
-          <Button onclick={() => session.leaveEnded()}>Vào phòng khác</Button>
-        {/if}
+        <Button onclick={() => session.leaveEnded()}>Vào phòng khác</Button>
       </section>
     {:else}
       <section class="center">
@@ -164,6 +165,32 @@
   }
   .big {
     font: 800 var(--text-xl) / 1.2 var(--font-display);
+  }
+  /* Màn hình thấp: thu gọn để bốn đáp án và ảnh cùng vừa mà không phải cuộn. */
+  @media (height < 42rem) {
+    .answering {
+      gap: var(--space-2);
+    }
+    .answers {
+      --tile-min: 3.5rem;
+      --shape-size: 1.75rem;
+      grid-auto-rows: minmax(3.5rem, 1fr);
+      gap: var(--space-2);
+    }
+    img {
+      block-size: 16dvh;
+    }
+  }
+  .verdict {
+    @media (prefers-reduced-motion: no-preference) {
+      animation: pop 320ms cubic-bezier(0.2, 1.4, 0.4, 1);
+    }
+  }
+  @keyframes pop {
+    from {
+      scale: 0.85;
+      opacity: 0;
+    }
   }
   .verdict {
     align-self: center;

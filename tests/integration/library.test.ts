@@ -180,7 +180,7 @@ describe('lịch sử', () => {
     const player = { score: 900, correctMs: 10.4, points: 900, ms: 10.4, correct: true };
     saveRound(
       t.db,
-      { id: 'g', title: 'Trận', questions: [q, finished()], startedAt: new Date(0) },
+      { id: 'g', title: 'Trận', questions: [q, finished()], startedAt: new Date(2026, 0, 2, 1, 30) },
       {
         index: 0,
         players: [
@@ -194,7 +194,7 @@ describe('lịch sử', () => {
   it('xuất kết quả ra CSV, vô hiệu hóa tên giống công thức', async () => {
     play();
     const res = await t.api('GET', '/games/g/results.csv');
-    expect(res.headers.get('content-disposition')).toContain('ket-qua-1970-01-01.csv');
+    expect(res.headers.get('content-disposition')).toContain('ket-qua-2026-01-02.csv');
     const lines = new TextDecoder('utf-8', { ignoreBOM: true }).decode(await res.arrayBuffer()).split('\r\n');
     expect(lines).toEqual([
       '﻿Hạng,Tên,Điểm,Số câu đúng,Câu 1: Hỏi?',
@@ -208,6 +208,9 @@ describe('lịch sử', () => {
   it('xóa trận thì xóa luôn người chơi và đáp án', async () => {
     play();
     expect(getGame(t.db, 'g')?.players).toHaveLength(2);
+    expect(await (await t.api('GET', '/games')).json()).toMatchObject([
+      { playerCount: 2, playedCount: 1, questionCount: 2 },
+    ]);
     await t.api('DELETE', '/games/g');
     expect(getGame(t.db, 'g')).toBeUndefined();
     play();

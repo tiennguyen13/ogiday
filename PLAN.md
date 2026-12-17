@@ -1,6 +1,6 @@
 # Plan: Ô Gì Đây? (quiz realtime chạy local)
 
-Trạng thái: **xong giai đoạn 1, 2 và 4; giai đoạn 3 chờ thử trên điện thoại thật** · Cập nhật: 2026-12-16
+Trạng thái: **xong phần code của giai đoạn 1 đến 5; còn chờ thử trên điện thoại thật và với VoiceOver** · Cập nhật: 2026-12-16
 
 ## 1. Mục tiêu và phạm vi
 
@@ -86,6 +86,7 @@ Server là nguồn dữ liệu duy nhất. `game/` không phụ thuộc mạng h
 - **Trả lời:** một lần mỗi câu. Gửi lại do mạng chập chờn không bị tính hai lần.
 - **Cài đặt trận:** chỉnh ở phòng chờ: thời gian trả lời, đếm ngược trước câu, tự chuyển câu, bảng xếp hạng, trộn câu và đáp án. Chỉ giữ trong RAM, nhớ cho phòng sau tới khi server tắt.
 - **Tự chuyển câu:** mặc định bật: đáp án 6 giây, bảng xếp hạng 5 giây. Host tạm dừng hoặc bấm để đi nhanh hơn. Podium luôn chờ host.
+- **Podium:** người đồng hạng đứng chung một bục; 0 điểm thì không lên bục. Host và điện thoại công bố theo cùng giờ server.
 - **Đồng điểm:** tổng thời gian trả lời đúng ngắn hơn xếp trên.
 - **Mất kết nối:** người chơi giữ nguyên điểm và vào lại bằng token phiên.
 - **Host mất kết nối:** câu hiện tại chạy hết giờ, sau đó trận chờ host quay lại, kể cả khi bật tự chuyển câu.
@@ -257,9 +258,11 @@ API chưa được hỗ trợ rộng, như `moveBefore()`, phải có fallback. 
 **Xong khi:** tạo quiz có ảnh từ đầu rồi chơi được; thao tác được hoàn toàn bằng bàn phím.
 
 ### Giai đoạn 5: Hoàn thiện trải nghiệm
-- [ ] Chuyển cảnh, podium, pháo giấy, âm thanh
-- [ ] Kiểm tra máy chiếu, điện thoại nhỏ, zoom 200%
-- [ ] Reduced motion và trình đọc màn hình
+- [x] Chuyển cảnh, xếp hạng đổi chỗ, podium, pháo giấy, âm thanh, rung trên Android
+- [x] Toàn màn hình, giữ màn hình host luôn sáng
+- [x] Kiểm tra cỡ máy chiếu, laptop, điện thoại nhỏ, zoom 200%
+- [x] Giảm chuyển động, kiểm tra axe
+- [ ] Thử VoiceOver; đo 60fps và LCP trên điện thoại thật
 
 **Xong khi:** đạt mục tiêu ở mục 5, axe không báo lỗi, đã thử VoiceOver.
 

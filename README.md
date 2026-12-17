@@ -17,6 +17,8 @@ pnpm start
 
 Mở http://localhost:3000/host và đặt mật khẩu. Tạo bộ câu hỏi (hoặc bấm **Thêm bộ mẫu**), bấm **Mở phòng**, rồi cho mọi người quét mã QR bằng điện thoại cùng Wi-Fi.
 
+Hai nút ở góc dưới bên trái để bật/tắt âm thanh và mở toàn màn hình. Âm thanh chỉ phát từ máy host.
+
 Trước khi bắt đầu, bấm **Cài đặt** để chỉnh thời gian, đếm ngược, tự chuyển câu và trộn câu hỏi.
 
 ## Nhập câu hỏi từ CSV

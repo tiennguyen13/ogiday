@@ -7,6 +7,9 @@ export type GameSummary = {
   /** null: server tắt trước khi trận kết thúc. */
   endedAt: number | null;
   playerCount: number;
+  /** Số câu đã chơi xong trên tổng số câu của bộ. */
+  playedCount: number;
+  questionCount: number;
 };
 
 export type AnswerRecord = {

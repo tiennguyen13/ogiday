@@ -5,6 +5,7 @@ import {
   type HostView,
   type Phase,
   type PlayerView,
+  type PodiumPlace,
   type PublicQuestion,
   type Question,
   type Quiz,
@@ -25,6 +26,7 @@ type Player = {
   /** Đáp án của câu hiện tại. Chỉ được chấm khi sang `reveal`. */
   answer: { optionId: string; ms: number } | null;
   result: { correct: boolean; points: number } | null;
+  previousRank: number | null;
 };
 
 /** Kết quả của câu vừa công bố, để lưu lại. */
@@ -168,6 +170,7 @@ export class Game {
       correctMs: 0,
       answer: null,
       result: null,
+      previousRank: null,
     });
   }
 
@@ -309,7 +312,9 @@ export class Game {
   #openReveal(): void {
     const question = this.#question();
     if (!question) return;
+    const before = new Map(this.#ranking().map((p) => [p.id, p.rank]));
     for (const player of this.#players.values()) {
+      player.previousRank = this.#index === 0 ? null : (before.get(player.id) ?? null);
       const correct = player.answer?.optionId === question.correctId;
       const ms = player.answer?.ms ?? 0;
       const points = correct ? pointsFor(ms, question.timeLimit, question.multiplier) : 0;
@@ -345,7 +350,15 @@ export class Game {
     return sorted.map((p, i) => {
       const prev = sorted[i - 1];
       if (!prev || prev.score !== p.score || prev.correctMs !== p.correctMs) rank = i + 1;
-      return { id: p.id, name: p.name, score: p.score, rank };
+      return {
+        id: p.id,
+        name: p.name,
+        score: p.score,
+        rank,
+        gained: p.result?.points ?? 0,
+        previousRank: p.previousRank,
+        podiumPlace: podiumPlace(rank, p.score),
+      };
     });
   }
 
@@ -355,6 +368,8 @@ export class Game {
       step: this.#step,
       questionNumber: this.#index + 1,
       questionCount: this.#questions.length,
+      now: this.#now(),
+      startedAt: this.#startedAt,
       endsAt: this.#endsAt,
       duration: this.#durationMs === null ? null : this.#durationMs / 1000,
     };
@@ -408,13 +423,14 @@ export class Game {
     const question = this.#question();
     const correctText = question?.options.find((o) => o.id === question.correctId)?.text ?? '';
     return new Map(
-      this.#ranking().map(({ id, name, score, rank }) => {
+      this.#ranking().map(({ id, name, score, rank, podiumPlace: place }) => {
         const player = this.#players.get(id);
         const view: PlayerView = {
           ...common,
           name,
           score,
           rank,
+          podiumPlace: place,
           playerCount: this.#players.size,
           question: publicQuestion,
           answeredId: player?.answer?.optionId ?? null,
@@ -429,6 +445,10 @@ export class Game {
   playerView(id: string): PlayerView | undefined {
     return this.playerViews().get(id);
   }
+}
+
+function podiumPlace(rank: number, score: number): PodiumPlace {
+  return score > 0 && (rank === 1 || rank === 2 || rank === 3) ? rank : null;
 }
 
 function nameKey(name: string): string {

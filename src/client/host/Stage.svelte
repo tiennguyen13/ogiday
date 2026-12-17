@@ -2,12 +2,17 @@
   import type { HostState, Phase } from '../../shared/game.ts';
   import Button from '../ui/Button.svelte';
   import ConfirmDialog from '../ui/ConfirmDialog.svelte';
+  import { serverNow } from '../ui/clock.ts';
+  import IconButton from '../ui/IconButton.svelte';
   import Seconds from '../ui/Seconds.svelte';
   import Lobby from './Lobby.svelte';
+  import Podium from './Podium.svelte';
   import Question from './Question.svelte';
   import Ranking from './Ranking.svelte';
   import type { HostRoom } from './room.svelte.ts';
+  import { fullscreen, keepAwake } from './screen.svelte.ts';
   import Settings from './Settings.svelte';
+  import { sound, type Cue } from './sound.svelte.ts';
 
   let { room, state }: { room: HostRoom; state: HostState } = $props();
 
@@ -40,6 +45,47 @@
     )[game.phase],
   );
 
+  $effect(keepAwake);
+
+  // --- Âm thanh ---
+
+  const PHASE_CUES: Partial<Record<Phase, Cue>> = {
+    intro: 'question',
+    reveal: 'reveal',
+    leaderboard: 'leaderboard',
+  };
+  // Tách riêng để chỉ chạy lại khi đổi giai đoạn hoặc số người, không phải mỗi lần có dữ liệu mới.
+  const phase = $derived(game.phase);
+  const endsAt = $derived(game.endsAt);
+  const playerCount = $derived(game.players.length);
+  let lastPhase: Phase | undefined;
+  let lastCount = 0;
+
+  $effect(() => {
+    const cue = PHASE_CUES[phase];
+    // Bỏ qua lần đầu, vì đó là lúc vừa mở hoặc tải lại trang.
+    if (lastPhase && lastPhase !== phase && cue) sound.play(cue);
+    lastPhase = phase;
+  });
+
+  $effect(() => {
+    if (phase === 'lobby' && playerCount > lastCount) sound.play('join');
+    lastCount = playerCount;
+  });
+
+  $effect(() => {
+    if (endsAt === null || (phase !== 'intro' && phase !== 'answering')) return;
+    const from = phase === 'intro' ? 3 : 5;
+    let last = Infinity;
+    const timer = setInterval(() => {
+      const left = Math.ceil((endsAt - serverNow()) / 1000);
+      if (left === last) return;
+      last = left;
+      if (left > 0 && left <= from) sound.play('tick');
+    }, 100);
+    return () => clearInterval(timer);
+  });
+
   const multiplier = $derived(game.question?.multiplier ?? 1);
   const announcement = $derived(
     {
@@ -48,7 +94,8 @@
       answering: 'Bắt đầu trả lời',
       reveal: `Đáp án đúng: ${game.question?.options.find((o) => o.id === game.reveal?.correctId)?.text}`,
       leaderboard: `Bảng xếp hạng. Dẫn đầu: ${game.ranking[0]?.name}`,
-      podium: `Kết quả chung cuộc. Hạng nhất: ${game.ranking[0]?.name}`,
+      // Podium tự đọc tên người thắng đúng lúc công bố.
+      podium: 'Kết quả chung cuộc',
       ended: 'Trận đã kết thúc',
     }[game.phase],
   );
@@ -63,13 +110,34 @@
       <Lobby {room} {state} />
     {:else if game.question}
       <Question {game} question={game.question} />
-    {:else}
+    {:else if game.phase === 'leaderboard'}
       <Ranking {game} />
+    {:else if game.phase === 'podium'}
+      <Podium {game} />
     {/if}
   </main>
 
   <footer>
     <div class="info">
+      <IconButton
+        label={sound.muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+        onclick={() => sound.toggle()}
+      >
+        <path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5Z" fill="currentColor" />
+        {#if sound.muted}<path d="m16 9.5 5 5m0-5-5 5" />{:else}<path
+            d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"
+          />{/if}
+      </IconButton>
+      {#if fullscreen.supported}
+        <IconButton
+          label={fullscreen.active ? 'Thoát toàn màn hình' : 'Toàn màn hình'}
+          onclick={() => fullscreen.toggle()}
+        >
+          {#if fullscreen.active}<path d="M9 4v5H4m11-5v5h5M9 20v-5H4m11 5v-5h5" />{:else}<path
+              d="M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5"
+            />{/if}
+        </IconButton>
+      {/if}
       <span>PIN <strong>{state.pin}</strong></span>
       {#if game.phase !== 'lobby'}<span>Câu {game.questionNumber}/{game.questionCount}</span>{/if}
       {#if !room.online}<span class="error" role="alert">Mất kết nối, đang nối lại…</span>{/if}
@@ -132,9 +200,19 @@
   }
   main {
     display: grid;
-    padding: clamp(var(--space-4), 3vw, var(--space-12));
+    padding: clamp(var(--space-4), 3dvh, var(--space-12)) clamp(var(--space-4), 3vw, var(--space-12));
   }
   footer {
+    /* Nút điều khiển luôn trong tầm với, kể cả khi nội dung dài hơn màn hình. */
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 1;
+    view-transition-name: controls;
+
+    /* Màn hình rất thấp hoặc đang zoom lớn: không dính đáy, để khỏi che câu hỏi. */
+    @media (height < 30rem) {
+      position: static;
+    }
     display: flex;
     flex-wrap: wrap;
     align-items: center;

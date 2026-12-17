@@ -23,6 +23,8 @@
     step: 0,
     questionNumber: number,
     questionCount: number,
+    now: 0,
+    startedAt: 0,
     endsAt: null,
     duration: null,
     title: '',

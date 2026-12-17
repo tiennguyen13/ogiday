@@ -105,7 +105,8 @@ export function libraryRoutes(config: Config, db: Db) {
     .get('/games/:id/results.csv', (c) => {
       const game = getGame(db, c.req.param('id'));
       if (!game) return c.json(MISSING, 404);
-      const day = new Date(game.startedAt).toISOString().slice(0, 10);
+      // Ngày theo giờ của máy host, dạng 2026-12-31. toISOString sẽ lệch ngày vì dùng UTC.
+      const day = new Date(game.startedAt).toLocaleDateString('sv');
       return csv(c.body.bind(c), `ket-qua-${day}.csv`, resultsCsv(game));
     })
     .delete('/games/:id', (c) => {

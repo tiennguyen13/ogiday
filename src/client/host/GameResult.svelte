@@ -3,7 +3,7 @@
   import Button from '../ui/Button.svelte';
   import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import { focusOnMount } from '../ui/focus.ts';
-  import { formatDate, formatNumber, formatPercent } from '../ui/format.ts';
+  import { formatDate, formatNumber, formatPercent, playedText } from '../ui/format.ts';
   import Multiplier from '../ui/Multiplier.svelte';
   import { api } from './api.ts';
 
@@ -44,14 +44,16 @@
   );
 </script>
 
-<p><a href="#/lich-su">← Lịch sử</a></p>
+{#if error && !game}
+  <h1 {@attach focusOnMount}>Không mở được trận này</h1>
+{/if}
 <p class="error" role="alert">{error}</p>
 
 {#if game}
   <div class="head">
     <div>
       <h1 {@attach focusOnMount}>{game.title}</h1>
-      <p>{formatDate(game.startedAt)} · {game.playerCount} người chơi · {game.questions.length} câu</p>
+      <p>{formatDate(game.startedAt)} · {game.playerCount} người chơi · {playedText(game)}</p>
     </div>
     <div class="actions">
       <a href="/api/host/games/{game.id}/results.csv" download>Tải CSV</a>
@@ -70,7 +72,9 @@
           <th scope="col">Tên</th>
           <th scope="col">Điểm</th>
           <th scope="col">Đúng</th>
-          {#each game.questions as q, i (q.id)}<th scope="col">Câu {i + 1}</th>{/each}
+          {#each game.questions as q, i (q.id)}
+            <th scope="col">Câu {i + 1}{q.multiplier > 1 ? ` (×${q.multiplier})` : ''}</th>
+          {/each}
         </tr>
       </thead>
       <tbody>
@@ -88,7 +92,7 @@
                   {answer?.correct ? '✓' : '✕'}<span class="sr-only">&nbsp;{answer?.correct ? 'Đúng' : 'Sai'}:</span>
                   {picked}
                 {:else}
-                  <span class="soft">{answer ? 'Không trả lời' : 'Chưa vào'}</span>
+                  <span class="soft">{answer ? 'Không trả lời' : 'Vắng'}</span>
                 {/if}
               </td>
             {/each}
@@ -103,8 +107,10 @@
     {#each stats as { question, rate, skipped, counts, total }, i (question.id)}
       <li>
         <h3>{i + 1}. {question.text}</h3>
-        <p><strong>{formatPercent(rate)} trả lời đúng</strong>
-          <Multiplier value={question.multiplier} /></p>
+        <p class="rate">
+          <strong>{formatPercent(rate)} trả lời đúng</strong>
+          <Multiplier value={question.multiplier} small />
+        </p>
         <ul>
           {#each question.options as option, o (option.id)}
             {@const correct = option.id === question.correctId}
@@ -144,6 +150,7 @@
       display: none;
     }
   }
+  .rate,
   .head,
   .actions {
     display: flex;
@@ -153,12 +160,19 @@
   }
   .head {
     justify-content: space-between;
-    margin-block: var(--space-4) var(--space-6);
+    margin-block-end: var(--space-6);
   }
   h1 {
     font-size: var(--text-xl);
   }
+  .actions a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: 3rem;
+  }
   .scroll {
+    /* Giữ chữ ẩn (.sr-only) bên trong khung cuộn, nếu không chúng làm tràn cả trang. */
+    position: relative;
     overflow: auto;
     max-block-size: 80dvh;
     border: var(--line);
@@ -192,6 +206,14 @@
   tbody th {
     position: sticky;
     inset-inline-start: 0;
+    min-inline-size: clamp(7rem, 16vw, 13rem);
+    max-inline-size: clamp(7rem, 22vw, 16rem);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  /* Hạng, điểm, số câu đúng chỉ rộng vừa đủ; phần dư dành cho các cột câu hỏi. */
+  :is(th, td):is(:nth-child(1), :nth-child(3), :nth-child(4)) {
+    inline-size: 1%;
   }
   .right {
     background: color-mix(in oklab, var(--mint), var(--surface) 55%);
@@ -227,12 +249,21 @@
   }
   ul > li {
     display: grid;
-    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) 2rem;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 5fr) 2rem;
     align-items: center;
     gap: var(--space-4);
 
     &.correct {
       font-weight: 600;
+    }
+    /* Màn hình hẹp: đáp án nằm trên, thanh nằm dưới. */
+    @media (width < 40rem) {
+      grid-template-columns: minmax(0, 1fr) 2rem;
+      row-gap: var(--space-1);
+
+      & > :first-child {
+        grid-column: 1 / -1;
+      }
     }
   }
   .track {
