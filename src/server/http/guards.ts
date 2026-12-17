@@ -1,10 +1,22 @@
-import { getConnInfo } from '@hono/node-server/conninfo';
+import type { Socket } from 'node:net';
+import type { HttpBindings } from '@hono/node-server';
 import type { Context, MiddlewareHandler } from 'hono';
 import type { Config } from '../config.ts';
 import { hostnameOf, isAllowedHost, isLoopbackAddress, isLoopbackName } from './network.ts';
 
 export type RemoteAddress = (c: Context) => string | undefined;
-export const socketAddress: RemoteAddress = (c) => getConnInfo(c).remote.address;
+
+/** Kết nối vào cổng quản trị được coi như đến từ chính máy host; xem `adminPort`. */
+export function clientAddress(socket: Socket, config: Config): string | undefined {
+  return config.adminPort !== null && socket.localPort === config.adminPort
+    ? '127.0.0.1'
+    : socket.remoteAddress;
+}
+
+export const socketAddress =
+  (config: Config): RemoteAddress =>
+  (c) =>
+    clientAddress((c.env as HttpBindings).incoming.socket, config);
 
 export function isKnownHost(host: string | undefined, config: Config): boolean {
   const name = hostnameOf(host);

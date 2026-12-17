@@ -1,17 +1,24 @@
 import AxeBuilder from '@axe-core/playwright';
-import { test as base, devices, expect, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, devices, expect, type BrowserContext, type BrowserContextOptions, type Page } from '@playwright/test';
 
 export const PASSWORD = 'mật khẩu thử nghiệm';
 
 type Fixtures = { newPhone: (options?: { desktop?: boolean }) => Promise<Page> };
+
+function phone(browserName: string): BrowserContextOptions {
+  if (browserName === 'webkit') return devices['iPhone 15'];
+  if (browserName === 'chromium') return devices['Pixel 7'];
+  // Firefox không giả lập được `isMobile`, nên chỉ lấy cỡ màn hình và cảm ứng.
+  const { viewport, hasTouch } = devices['Pixel 7'];
+  return { viewport, hasTouch };
+}
 
 /** `newPhone` mở một điện thoại riêng và tự đóng sau test, để các test sau không bị chậm dần. */
 export const test = base.extend<Fixtures>({
   newPhone: async ({ browser }, use) => {
     const contexts: BrowserContext[] = [];
     await use(async ({ desktop = false } = {}) => {
-      const phone = browser.browserType().name() === 'webkit' ? 'iPhone 15' : 'Pixel 7';
-      const context = await browser.newContext(desktop ? {} : devices[phone]);
+      const context = await browser.newContext(desktop ? {} : phone(browser.browserType().name()));
       contexts.push(context);
       return context.newPage();
     });
@@ -21,10 +28,13 @@ export const test = base.extend<Fixtures>({
 
 /** Gom lỗi script và lỗi console. Vi phạm CSP và Trusted Types cũng hiện ra ở đây. */
 export function watchProblems(page: Page, problems: string[]): void {
+  // Firefox tự ghi dòng này khi rời trang ngay sau lúc gửi form mật khẩu; không phải từ app.
+  const firefoxNoise = 'InvalidStateError: Navigated away from page';
   page.on('pageerror', (error) => problems.push(error.message));
   page.on('console', (message) => {
     // 401 là phản hồi mong đợi khi thử mật khẩu sai.
-    if (message.type() === 'error' && !message.text().includes('401')) problems.push(message.text());
+    const ignored = message.text().includes('401') || message.text().includes(firefoxNoise);
+    if (message.type() === 'error' && !ignored) problems.push(message.text());
   });
 }
 

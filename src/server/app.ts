@@ -18,7 +18,7 @@ import { libraryRoutes } from './http/library.ts';
 import { htmlPage } from './http/pages.ts';
 import { uploadsDir } from './media.ts';
 
-export function createApp(config: Config, db: Db, remoteAddress: RemoteAddress = socketAddress) {
+export function createApp(config: Config, db: Db, remoteAddress: RemoteAddress = socketAddress(config)) {
   const app = new Hono();
   const hostOnly = requireHostMachine(config, remoteAddress);
 

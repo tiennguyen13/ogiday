@@ -15,8 +15,8 @@ import type { Db } from '../db/index.ts';
 import { getQuiz } from '../db/quizzes.ts';
 import { GameError } from '../game/game.ts';
 import { hasHostSession } from '../http/auth.ts';
-import { isKnownHost, isLocalRequest, isSameOrigin } from '../http/guards.ts';
-import { lanAddresses } from '../http/network.ts';
+import { clientAddress, isKnownHost, isLocalRequest, isSameOrigin } from '../http/guards.ts';
+import { joinUrls } from '../http/network.ts';
 import { RateLimiter } from '../http/rate-limit.ts';
 import { answerMessage, hostCommand, joinMessage } from './messages.ts';
 import { monotonicNow, Room } from './room.ts';
@@ -38,7 +38,14 @@ type Options = {
 
 export function attachRealtime(
   http: HttpServer,
-  { config, db, settings = {}, pinAttempts = 10 }: Options,
+  {
+    config,
+    db,
+    settings = {},
+    // Trong Docker, cả phòng có thể chung một địa chỉ NAT, nên vài người gõ nhầm không được
+    // khóa tất cả. 60 lần mỗi phút vẫn cần nhiều ngày để dò hết một triệu mã.
+    pinAttempts = config.adminPort === null ? 10 : 60,
+  }: Options,
 ) {
   const io = new Server(http, {
     serveClient: false,
@@ -72,7 +79,7 @@ export function attachRealtime(
     return (
       room && {
         pin: room.pin,
-        joinUrls: lanAddresses().map((ip) => `http://${ip}:${config.port}`),
+        joinUrls: joinUrls(config),
         game: room.game.hostView(),
       }
     );
@@ -81,7 +88,12 @@ export function attachRealtime(
   function sendHost(): void {
     clearTimeout(hostTimer);
     hostTimer = undefined;
-    hosts.emit('state', hostState());
+    const state = hostState();
+    for (const socket of hosts.sockets.values()) {
+      // Tab khác có thể vừa đăng xuất, hoặc phiên đã hết hạn.
+      if (hasHostSession(db, socket.handshake.headers.cookie)) socket.emit('state', state);
+      else socket.disconnect();
+    }
   }
 
   /** Gộp các thay đổi dồn dập (nhiều người cùng vào hoặc cùng trả lời). */
@@ -167,7 +179,8 @@ export function attachRealtime(
   // --- Host ---
 
   hosts.use((socket, next) => {
-    const { headers, address } = socket.handshake;
+    const { headers } = socket.handshake;
+    const address = clientAddress(socket.request.socket, config);
     const allowed =
       (config.allowLanHost || isLocalRequest(headers.host, address)) &&
       hasHostSession(db, headers.cookie);

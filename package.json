@@ -11,12 +11,15 @@
     "start": "vite build && node src/server/main.ts",
     "dev": "node scripts/dev.ts",
     "build": "vite build",
+    "backup": "node scripts/backup.ts",
+    "restore": "node scripts/restore.ts",
     "reset-password": "node scripts/reset-password.ts",
     "db:generate": "drizzle-kit generate",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:e2e": "vite build && playwright test"
+    "test:e2e": "vite build && playwright test",
+    "test:load": "vite build && node tests/load/run.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.1.13",

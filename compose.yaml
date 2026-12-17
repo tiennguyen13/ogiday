@@ -1,0 +1,27 @@
+services:
+  app:
+    build: .
+    image: ogiday
+    init: true
+    restart: unless-stopped
+    environment:
+      PORT: ${PORT:-3000}
+      ADMIN_PORT: ${ADMIN_PORT:-3001}
+      PUBLIC_HOST: ${PUBLIC_HOST:?Hãy ghi IP LAN của máy này vào file .env, xem README}
+      TZ: ${TZ:-Asia/Ho_Chi_Minh}
+    ports:
+      - '${PORT:-3000}:${PORT:-3000}'
+      # Giữ 127.0.0.1: ai vào được cổng này đều được coi là đang ngồi ở máy host.
+      - '127.0.0.1:${ADMIN_PORT:-3001}:${ADMIN_PORT:-3001}'
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:
