@@ -176,8 +176,7 @@
   legend {
     font-weight: 600;
   }
-  textarea,
-  select {
+  textarea {
     min-block-size: 3rem;
     padding: var(--space-3) var(--space-4);
     border: var(--line);
@@ -192,47 +191,11 @@
   }
   select {
     justify-self: start;
-  }
-  /*
-   * Mũi tên gốc của trình duyệt dính sát viền phải và lệch dòng với chữ. Trình duyệt có select
-   * tùy biến thì tự vẽ mũi tên và danh sách theo giao diện app; Firefox giữ ô chọn gốc.
-   */
-  @supports (appearance: base-select) {
-    select,
-    select::picker(select) {
-      appearance: base-select;
-    }
-    select {
-      display: flex;
-      align-items: center;
-      gap: var(--space-4);
-      /* Cao bằng các nút chọn điểm cùng hàng. */
-      padding-block: 0;
-      cursor: pointer;
-    }
-    select::picker-icon {
-      color: var(--ink);
-    }
-    select::picker(select) {
-      margin-block: var(--space-1);
-      padding: var(--space-1);
-      border: var(--line);
-      border-radius: var(--radius);
-      background: var(--surface);
-      color: var(--ink);
-    }
-    option {
-      padding: var(--space-2) var(--space-3);
-      border-radius: calc(var(--radius) / 2);
-      cursor: pointer;
-    }
-    option:hover,
-    option:focus-visible {
-      background: var(--paper);
-    }
-    option:checked {
-      font-weight: 600;
-    }
+    /*
+     * Select tùy biến chỉ rộng theo lựa chọn hiện tại, nên đổi sang "Không giới hạn" sẽ đẩy các
+     * nút chọn điểm bên cạnh. Giữ đủ chỗ cho lựa chọn dài nhất, như ô chọn gốc.
+     */
+    min-inline-size: 11.5rem;
   }
   fieldset {
     min-inline-size: 0;

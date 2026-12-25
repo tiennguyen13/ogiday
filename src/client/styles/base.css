@@ -60,6 +60,89 @@
     outline-offset: 0.2rem;
   }
 
+  /* Mọi ô chọn trong app dùng chung một kiểu; component chỉ lo bố cục. */
+  select {
+    min-block-size: 3rem;
+    padding-inline: var(--space-4);
+    border: var(--line);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
+  }
+
+  /*
+   * Mũi tên gốc của trình duyệt dính sát viền phải và lệch dòng với chữ. Trình duyệt có select
+   * tùy biến thì tự vẽ mũi tên và danh sách theo giao diện app; Firefox giữ ô chọn gốc.
+   * Select tùy biến chỉ rộng theo lựa chọn hiện tại: nơi nào có thứ nằm cạnh thì đặt độ rộng
+   * tối thiểu để đổi lựa chọn không đẩy chúng đi.
+   */
+  @supports (appearance: base-select) {
+    select,
+    select::picker(select) {
+      appearance: base-select;
+    }
+
+    select {
+      display: flex;
+      align-items: center;
+      gap: var(--space-4);
+      cursor: pointer;
+    }
+
+    select::picker-icon {
+      color: var(--ink);
+    }
+
+    select::picker(select) {
+      margin-block: var(--space-1);
+      padding: var(--space-1);
+      border: var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      color: var(--ink);
+    }
+
+    option {
+      padding: var(--space-2) var(--space-3);
+      border-radius: calc(var(--radius) / 2);
+      cursor: pointer;
+    }
+
+    option:hover,
+    option:focus-visible {
+      background: var(--paper);
+    }
+
+    /* Viền focus chung vẽ ra ngoài và bị danh sách cắt mất ở mép; vẽ vào trong lựa chọn. */
+    option:focus-visible {
+      outline-offset: -0.2rem;
+    }
+
+    option:checked {
+      font-weight: 600;
+    }
+  }
+
+  /*
+   * Trình duyệt chưa có select tùy biến (Firefox): bỏ mũi tên gốc và vẽ mũi tên theo màu chữ,
+   * cách mép phải bằng padding bên trái. Danh sách vẫn là danh sách gốc của hệ điều hành.
+   */
+  @supports not (appearance: base-select) {
+    select {
+      appearance: none;
+      padding-inline-end: 2.75rem;
+      background-image:
+        linear-gradient(45deg, transparent 50%, currentColor 50%),
+        linear-gradient(135deg, currentColor 50%, transparent 50%);
+      background-position:
+        right 1.4rem center,
+        right 1rem center;
+      background-size: 0.4rem 0.4rem;
+      background-repeat: no-repeat;
+    }
+  }
+
   /* Tiêu đề nhận focus bằng script khi đổi màn hình, không phải điều khiển. */
   [tabindex='-1']:focus {
     outline: none;
