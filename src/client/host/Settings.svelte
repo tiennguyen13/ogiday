@@ -197,5 +197,17 @@
     flex-wrap: wrap;
     justify-content: end;
     gap: var(--space-4);
+    /*
+     * Hàng nút che phần cuối nội dung khi màn hình thấp. Bóng phía trên báo còn nội dung bên
+     * dưới, mờ dần khi cuộn tới cuối. Nội dung vừa khít thì không cuộn được và không có bóng.
+     */
+    animation: more-below linear both reverse;
+    animation-timeline: scroll();
+    animation-range: calc(100% - 2rem) 100%;
+  }
+  @keyframes more-below {
+    to {
+      box-shadow: 0 -0.75rem 0.75rem -0.75rem color-mix(in oklab, var(--ink), transparent 60%);
+    }
   }
 </style>
