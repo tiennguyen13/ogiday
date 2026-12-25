@@ -1,6 +1,7 @@
-import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { lstat, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
+import type { Question } from '../shared/game.ts';
 import { newId } from '../shared/quiz.ts';
 import type { Db } from './db/index.ts';
 import { games, quizzes } from './db/schema.ts';
@@ -14,6 +15,30 @@ export const MEDIA_ID = /^[0-9a-f]{24}$/;
 export const uploadsDir = (dataDir: string) => join(dataDir, 'uploads');
 
 export class ImageError extends Error {}
+
+/** Trả về số thứ tự câu có ảnh không còn dùng được. */
+export async function missingImage(dataDir: string, questions: Question[]): Promise<number | undefined> {
+  const checked = new Set<string>();
+  for (const [index, { image }] of questions.entries()) {
+    if (!image || checked.has(image.id)) continue;
+    if (!MEDIA_ID.test(image.id)) return index + 1;
+    const info = await lstat(join(uploadsDir(dataDir), `${image.id}.webp`)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (!info?.isFile() || info.size === 0) return index + 1;
+    checked.add(image.id);
+  }
+}
+
+/** Đọc cả pixel để phát hiện dữ liệu hỏng sau phần header. */
+export async function validateStoredImage(path: string): Promise<void> {
+  const image = sharp(path, { limitInputPixels: MAX_SIDE ** 2, failOn: 'warning' });
+  const { format, width, height, pages } = await image.metadata();
+  if (format !== 'webp' || width > MAX_SIDE || height > MAX_SIDE || (pages ?? 1) !== 1) {
+    throw new ImageError('Ảnh lưu trữ không đúng định dạng WebP.');
+  }
+  await image.raw().toBuffer();
+}
 
 /**
  * Giải mã rồi mã hóa lại sang WebP. File gốc không bao giờ được lưu hay phục vụ, nên mã độc

@@ -8,11 +8,8 @@ export const formatDate = (ms: number) => dateTime.format(ms);
 export const formatNumber = (n: number) => number.format(n);
 export const formatPercent = (n: number) => percent.format(n);
 
-/**
- * Lịch sử chỉ mở được khi không có phòng nào, nên trận chưa có giờ kết thúc luôn là trận bị ngắt.
- */
 export function playedText({ playedCount, questionCount, endedAt }: GameSummary): string {
   const count = playedCount < questionCount ? `${playedCount}/${questionCount} câu` : `${questionCount} câu`;
-  if (endedAt === null) return `${count}, bị ngắt do server tắt`;
+  if (endedAt === null) return `${count}, chưa ghi nhận kết thúc`;
   return playedCount < questionCount ? `${count}, dừng sớm` : count;
 }

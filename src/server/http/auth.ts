@@ -8,7 +8,7 @@ import { PASSWORD_MAX, PASSWORD_MIN, type HostSession } from '../../shared/auth.
 import type { Db } from '../db/index.ts';
 import { hostCredentials, hostSessions } from '../db/schema.ts';
 import { isLocal, type RemoteAddress } from './guards.ts';
-import { hashPassword, verifyPassword } from './password.ts';
+import { hashPassword, PasswordBusyError, verifyPassword } from './password.ts';
 import { RateLimiter } from './rate-limit.ts';
 
 const COOKIE = 'quiz_host';
@@ -58,6 +58,11 @@ export function authRoutes(db: Db, remoteAddress: RemoteAddress) {
   const credential = () => db.select().from(hostCredentials).get();
 
   return new Hono()
+    .onError((error, c) => {
+      if (!(error instanceof PasswordBusyError)) throw error;
+      c.header('Retry-After', '2');
+      return c.json({ error: 'Máy chủ đang bận. Hãy thử lại sau vài giây.' }, 503);
+    })
     .get('/session', (c) =>
       c.json<HostSession>({
         configured: credential() !== undefined,

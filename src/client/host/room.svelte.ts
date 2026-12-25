@@ -8,6 +8,8 @@ export class HostRoom {
   state = $state.raw<HostState | null>();
   online = $state(true);
   error = $state('');
+  /** Thông báo từ server không gắn với phòng đang mở; host tự đóng. */
+  notice = $state('');
   #latest: HostState | null = null;
   readonly #socket: Socket<HostServerEvents, HostClientEvents>;
 
@@ -28,6 +30,7 @@ export class HostRoom {
       if (error.message === 'unauthorized') onUnauthorized();
     });
     this.#socket.on('state', (state) => this.#onState(state));
+    this.#socket.on('notice', (message) => (this.notice = message));
   }
 
   #onState(next: HostState | null): void {
@@ -43,6 +46,12 @@ export class HostRoom {
   /** Trả về true nếu server đã nhận; nếu không thì `error` có lý do. */
   async send(command: HostCommand): Promise<boolean> {
     this.error = '';
+    // Chỉ chặn khi đã biết là mất kết nối. Lúc trang vừa mở, socket chưa kịp nối mà thư viện đã
+    // hiện; lệnh khi đó được giữ lại và gửi ngay khi nối xong (vẫn có hạn 5 giây).
+    if (!this.online) {
+      this.error = 'Mất kết nối với server. Hãy thử lại sau khi nối lại.';
+      return false;
+    }
     try {
       const ack = await this.#socket.timeout(5000).emitWithAck('command', command);
       if (!ack.ok) this.error = ack.error;

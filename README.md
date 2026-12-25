@@ -46,14 +46,14 @@ pnpm backup                                # tạo backups/2026-12-31-094500, ch
 pnpm restore backups/2026-12-31-094500     # phải tắt server trước
 ```
 
-- `restore` tự sao lưu dữ liệu hiện tại trước khi thay, nên khôi phục nhầm vẫn quay lại được.
+- `restore` nâng cấp bản sao lưu trong thư mục tạm, kiểm tra dữ liệu câu hỏi và giải mã các ảnh WebP được tham chiếu, rồi sao lưu dữ liệu hiện tại trước khi thay. Nếu một ID ảnh trên máy đích có nội dung khác, lệnh dừng để giữ nguyên ảnh hiện có.
 - Muốn chuyển sang máy khác thì chép thư mục sao lưu sang rồi chạy `pnpm restore`.
 - Bản sao lưu có câu hỏi, tên người chơi và mật khẩu đã băm. Đừng để ở nơi công khai.
 - Muốn lưu ra ổ khác: `pnpm backup /Volumes/USB`.
 
 ## Chạy bằng Docker
 
-Chạy trực tiếp bằng Node đơn giản hơn. Dùng Docker khi không muốn cài Node.
+Chạy trực tiếp bằng Node đơn giản hơn. Dùng Docker khi không muốn cài Node. Máy cần trống khoảng 512 MB RAM: server thường dùng dưới 100 MB, nhưng mỗi lần đăng nhập cần thêm khoảng 130 MB trong chốc lát.
 
 ```sh
 cp .env.example .env     # rồi ghi IP của máy này vào PUBLIC_HOST
@@ -88,7 +88,7 @@ docker compose exec app node scripts/reset-password.ts
 | `pnpm dev` | Phát triển trên máy này: http://localhost:5173/host (điện thoại cần dùng `pnpm start`), bộ giao diện ở `/kit.html` |
 | `pnpm check` / `pnpm lint` | Kiểm tra type / code |
 | `pnpm test` | Test luật chơi và server |
-| `pnpm test:e2e` | Test trình duyệt; lần đầu chạy `pnpm exec playwright install chromium firefox webkit`. Thêm `BROWSER=firefox` hoặc `BROWSER=webkit` để đổi trình duyệt |
+| `pnpm test:e2e` | Test trình duyệt, cổng 3210 (đổi bằng `E2E_PORT`); lần đầu chạy `pnpm exec playwright install chromium firefox webkit`. Thêm `BROWSER=firefox` hoặc `BROWSER=webkit` để đổi trình duyệt |
 | `pnpm test:load` | Test tải 100 người, gồm cả phòng rớt mạng rồi vào lại. Đổi số người bằng `PLAYERS=200` |
 | `pnpm backup` / `pnpm restore` | Sao lưu / khôi phục, xem [Dữ liệu](#dữ-liệu) |
 | `pnpm db:generate` | Tạo migration sau khi sửa schema |

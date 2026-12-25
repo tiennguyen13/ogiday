@@ -3,14 +3,16 @@
   import type { Question } from '../../shared/game.ts';
   import { newId, newQuestion, QUESTIONS_MAX, TITLE_MAX, unfinishedCount } from '../../shared/quiz.ts';
   import Button from '../ui/Button.svelte';
+  import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import Field from '../ui/Field.svelte';
   import { focusOnMount } from '../ui/focus.ts';
   import { api } from './api.ts';
-  import { QuizDraft } from './draft.svelte.ts';
+  import { QuizDraft, readQuizDraft, waitForQuizSave } from './draft.svelte.ts';
   import Preview from './Preview.svelte';
   import QuestionForm from './QuestionForm.svelte';
   import QuestionList from './QuestionList.svelte';
   import type { HostRoom } from './room.svelte.ts';
+  import { router } from './route.svelte.ts';
 
   let { id, room }: { id: string; room: HostRoom } = $props();
 
@@ -19,22 +21,37 @@
   let selectedId = $state('');
   let preview = $state<Preview>();
   let form = $state<QuestionForm>();
+  let discardDialog = $state<ConfirmDialog>();
+  let copying = $state(false);
+  let copyError = $state('');
+  let disposed = false;
 
   async function load(quizId: string) {
+    await waitForQuizSave(quizId);
+    if (disposed) return;
     const result = await api.quiz(quizId);
+    if (disposed) return;
     if (!result.ok) {
-      loadError = result.error;
-      return;
+      const recovered = result.status === 404 ? readQuizDraft(quizId) : undefined;
+      if (!recovered) {
+        loadError = result.error;
+        return;
+      }
+      draft = new QuizDraft(recovered, true);
+    } else {
+      draft = new QuizDraft(result.data);
     }
-    draft = new QuizDraft(result.data);
-    selectedId = result.data.questions[0]?.id ?? '';
+    selectedId = draft.quiz.questions[0]?.id ?? '';
   }
   // Dashboard dựng lại component khi đổi bộ, nên chỉ cần tải một lần.
   // svelte-ignore state_referenced_locally
   load(id);
 
   $effect(() => draft?.watch());
-  onDestroy(() => void draft?.flush());
+  onDestroy(() => {
+    disposed = true;
+    draft?.close();
+  });
 
   const questions = $derived(draft?.quiz.questions ?? []);
   const index = $derived(questions.findIndex((q) => q.id === selectedId));
@@ -75,9 +92,36 @@
 
   async function play() {
     refused = undefined;
-    if (!(await draft?.flush())) return;
+    if (!(await draft?.flush()) || disposed) return;
     const opened = await room.send({ type: 'create', quizId: id });
     if (!opened) refused = { error: room.error, unfinished };
+  }
+
+  async function saveCopy() {
+    const current = draft;
+    if (!current || copying) return;
+    copying = true;
+    copyError = '';
+    const snapshot = current.snapshot();
+    const suffix = ' (bản sao)';
+    const title = snapshot.title.slice(0, TITLE_MAX - suffix.length) + suffix;
+    const result = await api.createQuiz({ ...snapshot, title });
+    copying = false;
+    if (!result.ok) {
+      copyError = result.error;
+      return;
+    }
+    if (disposed) return;
+    if (JSON.stringify(current.snapshot()) === JSON.stringify(snapshot)) current.discard();
+    router.openQuiz(result.data.id);
+  }
+
+  function discardDraft() {
+    if (copying) return;
+    draft?.discard();
+    draft = undefined;
+    copyError = '';
+    void load(id);
   }
 
   const STATUS = { saved: 'Đã lưu', saving: 'Đang lưu…', failed: 'Chưa lưu được', conflict: 'Không lưu được' };
@@ -111,11 +155,21 @@
     </div>
   </div>
   <p class="error" role="alert">
-    {#if draft.error}{draft.error}{:else if refused?.unfinished === unfinished}{refused.error}{/if}
-    {#if draft.status === 'conflict'}
-      <Button variant="plain" onclick={() => location.reload()}>Tải lại trang</Button>
-    {/if}
+    {#if copyError || draft.error}{copyError || draft.error}{:else if refused?.unfinished === unfinished}{refused.error}{/if}
   </p>
+  {#if draft.status === 'conflict'}
+    <div class="actions draft-actions">
+      <Button disabled={copying} onclick={saveCopy}>Lưu thành bộ mới</Button>
+      <Button variant="plain" disabled={copying} onclick={() => discardDialog?.open()}>Bỏ bản nháp</Button>
+    </div>
+    <ConfirmDialog
+      bind:this={discardDialog}
+      title="Bỏ bản nháp?"
+      message="Thay đổi chưa lưu trong tab này sẽ bị xóa."
+      action="Bỏ bản nháp"
+      onconfirm={discardDraft}
+    />
+  {/if}
 
   <div class="columns">
     <section class="list" aria-labelledby="list-title">
@@ -172,6 +226,9 @@
     margin-block-end: var(--space-4);
     color: var(--wrong);
     font-weight: 600;
+  }
+  .draft-actions {
+    margin-block-end: var(--space-4);
   }
   .columns {
     display: grid;

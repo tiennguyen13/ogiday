@@ -3,6 +3,8 @@
 
   const COUNT = 160;
   const LIFE_MS = 5000;
+  /** Màn hình 4K ở tỉ lệ 2 cần tới 33 triệu điểm ảnh mỗi khung hình; giấy nhỏ không cần nét vậy. */
+  const MAX_PIXELS = 4_000_000;
 
   /** Bắn một đợt pháo giấy rồi dừng hẳn, không để vòng lặp chạy ngầm. */
   function burst(canvas: HTMLCanvasElement): (() => void) | undefined {
@@ -10,11 +12,11 @@
     if (!context || reducedMotion()) return;
     const style = getComputedStyle(canvas);
     const colors = ['--coral', '--sun', '--mint', '--sky', '--ink'].map((c) => style.getPropertyValue(c));
-    const ratio = Math.min(devicePixelRatio, 2);
     const width = innerWidth;
     const height = innerHeight;
-    canvas.width = width * ratio;
-    canvas.height = height * ratio;
+    const ratio = Math.min(devicePixelRatio, 2, Math.sqrt(MAX_PIXELS / (width * height)));
+    canvas.width = Math.round(width * ratio);
+    canvas.height = Math.round(height * ratio);
     context.scale(ratio, ratio);
 
     const random = (min: number, max: number) => min + Math.random() * (max - min);

@@ -53,8 +53,13 @@ test('trang người chơi vừa màn hình nhỏ và tải nhẹ', async ({ pag
   page.on('requestfinished', async (request) => {
     if (request.resourceType() === 'script') jsBytes += (await request.sizes()).responseBodySize;
   });
+  let sockets = 0;
+  page.on('websocket', () => (sockets += 1));
   await page.goto('/', { waitUntil: 'networkidle' });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Ô Gì Đây?');
+  // Chỉ kết nối khi bấm "Vào chơi", để trang mở sẵn không chiếm chỗ trên server.
+  expect(sockets).toBe(0);
+  await expect(page.getByText('Mất kết nối')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await expectAccessible(page);
   await shot(page, 'player');

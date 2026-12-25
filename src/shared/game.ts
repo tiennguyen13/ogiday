@@ -139,10 +139,16 @@ export type PlayerView = Common & {
 };
 
 /** Thông tin phòng mà engine không biết. */
-export type HostState = { pin: string; joinUrls: string[]; game: HostView };
+export type HostState = {
+  roomId: string;
+  pin: string;
+  joinUrls: string[];
+  game: HostView;
+  /** Số câu đã công bố mà server chưa ghi được vào lịch sử; server sẽ thử lại. */
+  unsavedRounds: number;
+};
 
-export type HostCommand =
-  | { type: 'create'; quizId: string }
+export type RoomAction =
   | { type: 'advance'; step: number }
   | { type: 'settings'; settings: GameSettings }
   | { type: 'pause'; step: number; paused: boolean }
@@ -150,9 +156,15 @@ export type HostCommand =
   | { type: 'kick'; playerId: string }
   | { type: 'end' };
 
+export type HostCommand = { type: 'create'; quizId: string } | (RoomAction & { roomId: string });
+
 export type Ack<T = unknown> = ({ ok: true } & T) | { ok: false; error: string };
 
-export type HostServerEvents = { state: (state: HostState | null) => void };
+export type HostServerEvents = {
+  state: (state: HostState | null) => void;
+  /** Điều host cần biết mà không gắn với phòng đang mở, như lịch sử trận vừa xong bị thiếu. */
+  notice: (message: string) => void;
+};
 export type HostClientEvents = {
   command: (command: HostCommand, ack: (result: Ack) => void) => void;
   clock: (ack: (serverNow: number) => void) => void;
@@ -164,7 +176,7 @@ export type PlayerServerEvents = {
   bye: (reason: ByeReason) => void;
 };
 export type PlayerClientEvents = {
-  join: (input: { pin: string; name: string }, ack: (result: Ack<{ token: string }>) => void) => void;
+  join: (input: { pin: string; name: string; token: string }, ack: (result: Ack<{ token: string }>) => void) => void;
   answer: (input: { questionId: string; optionId: string }, ack: (result: Ack) => void) => void;
   clock: (ack: (serverNow: number) => void) => void;
 };

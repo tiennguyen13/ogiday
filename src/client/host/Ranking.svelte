@@ -12,7 +12,10 @@
   /** Hiện thứ tự cũ một nhịp rồi mới đổi chỗ, để mọi người thấy ai vừa vượt lên. */
   const remaining = () => game.startedAt + SETTLE_MS - serverNow();
   const replayed = remaining() <= 0;
-  let settled = $state(replayed || reducedMotion());
+  // Câu đầu chưa ai có hạng cũ: không có gì để đổi chỗ, nên hiện ngay hạng thay vì dấu chấm.
+  // svelte-ignore state_referenced_locally
+  const firstRound = game.ranking.every((player) => player.previousRank === null);
+  let settled = $state(replayed || reducedMotion() || firstRound);
   const shown = $derived(
     settled
       ? top

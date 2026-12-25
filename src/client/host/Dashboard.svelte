@@ -8,6 +8,7 @@
   import { router } from './route.svelte.ts';
   import Shell from './Shell.svelte';
   import Stage from './Stage.svelte';
+  import Button from '../ui/Button.svelte';
 
   let { onlogout }: { onlogout: () => void } = $props();
 
@@ -17,9 +18,17 @@
 </script>
 
 {#if room.state}
-  <Stage {room} state={room.state} />
+  {#key room.state.roomId}
+    <Stage {room} state={room.state} />
+  {/key}
 {:else}
   <Shell {route} online={room.online} {onlogout}>
+    {#if room.notice}
+      <div class="notice" role="alert">
+        <p>{room.notice}</p>
+        <Button variant="plain" onclick={() => (room.notice = '')}>Đã hiểu</Button>
+      </div>
+    {/if}
     {#if route.page === 'quiz'}
       {#key route.id}<Editor id={route.id} {room} />{/key}
     {:else if route.page === 'history'}
@@ -31,3 +40,17 @@
     {/if}
   </Shell>
 {/if}
+
+<style>
+  .notice {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-block-end: var(--space-4);
+    padding: var(--space-3) var(--space-4);
+    border: 2px solid var(--wrong);
+    border-radius: var(--radius);
+  }
+</style>

@@ -19,6 +19,7 @@ const name = z
 export const joinMessage = z.object({
   pin: z.string().regex(new RegExp(`^\\d{${PIN_LENGTH}}$`)),
   name,
+  token: z.string().regex(/^[0-9a-f]{64}$/),
 });
 export const answerMessage = z.object({ questionId: id, optionId: id });
 
@@ -37,10 +38,10 @@ const step = z.number().int().nonnegative();
 
 export const hostCommand: z.ZodType<HostCommand> = z.discriminatedUnion('type', [
   z.object({ type: z.literal('create'), quizId: id }),
-  z.object({ type: z.literal('advance'), step }),
-  z.object({ type: z.literal('settings'), settings }),
-  z.object({ type: z.literal('pause'), step, paused: z.boolean() }),
-  z.object({ type: z.literal('lock'), locked: z.boolean() }),
-  z.object({ type: z.literal('kick'), playerId: id }),
-  z.object({ type: z.literal('end') }),
+  z.object({ type: z.literal('advance'), roomId: id, step }),
+  z.object({ type: z.literal('settings'), roomId: id, settings }),
+  z.object({ type: z.literal('pause'), roomId: id, step, paused: z.boolean() }),
+  z.object({ type: z.literal('lock'), roomId: id, locked: z.boolean() }),
+  z.object({ type: z.literal('kick'), roomId: id, playerId: id }),
+  z.object({ type: z.literal('end'), roomId: id }),
 ]);

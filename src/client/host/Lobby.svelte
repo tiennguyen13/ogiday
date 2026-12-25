@@ -46,7 +46,7 @@
           <button
             type="button"
             aria-label="Mời {player.name} ra"
-            onclick={() => room.send({ type: 'kick', playerId: player.id })}>✕</button
+            onclick={() => room.send({ type: 'kick', roomId: view.roomId, playerId: player.id })}>✕</button
           >
         </li>
       {/each}
@@ -96,13 +96,6 @@
   }
   select {
     justify-self: start;
-    min-block-size: 3rem;
-    padding-inline: var(--space-4);
-    border: var(--line);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: inherit;
-    font: inherit;
   }
   ul {
     display: flex;

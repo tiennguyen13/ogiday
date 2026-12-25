@@ -4,6 +4,7 @@
  * Mọi người chơi nằm chung một process, nên số đo được tính dư so với thực tế.
  */
 import { execFileSync, spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -19,6 +20,7 @@ import {
   type PlayerClientEvents,
   type PlayerServerEvents,
   type PlayerView,
+  type RoomAction,
 } from '../../src/shared/game.ts';
 import type { GameDetail, GameSummary } from '../../src/shared/history.ts';
 
@@ -29,7 +31,8 @@ if (!Number.isInteger(PLAYERS) || PLAYERS < 4 || PLAYERS > MAX_PLAYERS) {
 const ROUNDS = 5;
 const TARGET_MS = { answer: 50, broadcast: 200, rejoin: 2000, page: 1500 };
 const PORT = 3230;
-const base = `http://localhost:${PORT}`;
+// Server gắn cổng IPv4. Dùng đúng địa chỉ để phép đo không phụ thuộc thứ tự IPv4/IPv6 của localhost.
+const base = `http://127.0.0.1:${PORT}`;
 const dataDir = mkdtempSync(join(tmpdir(), 'quiz-load-'));
 
 const failures: string[] = [];
@@ -114,7 +117,8 @@ class Player {
   }
 
   async join(pin: string): Promise<void> {
-    const ack = await within(this.#socket.emitWithAck('join', { pin, name: this.name }), 'vào phòng');
+    const token = randomBytes(32).toString('hex');
+    const ack = await within(this.#socket.emitWithAck('join', { pin, name: this.name, token }), 'vào phòng');
     if (!ack.ok) throw new Error(ack.error);
     this.token = ack.token;
   }
@@ -214,8 +218,9 @@ async function run(): Promise<void> {
   });
   const states = new Watcher<HostState>();
   host.on('state', (state) => state && states.push(state));
-  const command = async (c: HostCommand) => {
-    const ack = await within(host.emitWithAck('command', c), `lệnh ${c.type}`);
+  const command = async (c: Extract<HostCommand, { type: 'create' }> | RoomAction) => {
+    const request: HostCommand = c.type === 'create' ? c : { ...c, roomId: states.latest?.roomId ?? '' };
+    const ack = await within(host.emitWithAck('command', request), `lệnh ${c.type}`);
     if (!ack.ok) throw new Error(ack.error);
   };
   const advance = () => command({ type: 'advance', step: states.latest?.game.step ?? -1 });

@@ -176,8 +176,7 @@
   legend {
     font-weight: 600;
   }
-  textarea,
-  select {
+  textarea {
     min-block-size: 3rem;
     padding: var(--space-3) var(--space-4);
     border: var(--line);
@@ -192,6 +191,11 @@
   }
   select {
     justify-self: start;
+    /*
+     * Select tùy biến chỉ rộng theo lựa chọn hiện tại, nên đổi sang "Không giới hạn" sẽ đẩy các
+     * nút chọn điểm bên cạnh. Giữ đủ chỗ cho lựa chọn dài nhất, như ô chọn gốc.
+     */
+    min-inline-size: 11.5rem;
   }
   fieldset {
     min-inline-size: 0;

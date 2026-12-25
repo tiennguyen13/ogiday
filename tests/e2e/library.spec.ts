@@ -76,6 +76,7 @@ test('soạn bộ câu hỏi có ảnh, chơi, rồi xem và xuất kết quả'
   await phone.goto(`${url}/?pin=${await page.locator('.pin').textContent()}`);
   await phone.getByLabel('Tên của bạn').fill('Lan');
   await phone.getByRole('button', { name: 'Vào chơi' }).click();
+  await expect(phone.getByRole('heading', { level: 1 })).toHaveText('Vào phòng rồi!');
   await page.getByRole('button', { name: 'Bắt đầu' }).click();
   await expect(phone.getByRole('button', { name: 'Đỏ' })).toBeVisible();
   for (const screen of [page, phone]) {
@@ -180,7 +181,111 @@ test('nhập CSV, báo dòng lỗi, rồi sắp xếp bằng nút và kéo thả
   await expect.poll(order).toEqual(['1. Ba', '2. Bốn', '3. Một']);
 });
 
-test('nhân bản, xóa, và không ghi đè khi sửa ở hai tab', async ({ page, context }) => {
+test('giữ thao tác hoàn tác khi rời và mở lại editor trước phản hồi autosave', async ({ page }) => {
+  await page.getByRole('button', { name: 'Tạo bộ câu hỏi' }).click();
+  const title = page.getByLabel('Tên bộ câu hỏi');
+  const original = 'Tên trước khi sửa';
+  await title.fill(original);
+  await saved(page);
+
+  const started = Promise.withResolvers<undefined>();
+  const respond = Promise.withResolvers<undefined>();
+  const sent = page.waitForResponse((response) => response.request().method() === 'PUT' &&
+    response.request().postDataJSON().title === 'Tên tạm');
+  await page.route('**/api/host/quizzes/*', async (route) => {
+    if (route.request().method() !== 'PUT' || route.request().postDataJSON().title !== 'Tên tạm') {
+      return route.continue();
+    }
+    started.resolve(undefined);
+    await respond.promise;
+    await route.continue();
+  });
+
+  try {
+    await title.fill('Tên tạm');
+    await started.promise;
+    await title.fill(original);
+    await page.getByRole('link', { name: 'Bộ câu hỏi' }).click();
+    await page.getByRole('link', { name: original, exact: true }).click();
+  } finally {
+    respond.resolve(undefined);
+  }
+  expect((await sent).ok()).toBe(true);
+  await expect(title).toHaveValue(original);
+  await saved(page);
+  await page.reload();
+  await expect(title).toHaveValue(original);
+});
+
+test('gõ thêm trong lúc đang lưu rồi rời editor ngay vẫn lưu bản cuối lên server', async ({ page }) => {
+  await page.getByRole('button', { name: 'Tạo bộ câu hỏi' }).click();
+  const title = page.getByLabel('Tên bộ câu hỏi');
+  await title.fill('Tên đầu');
+  await saved(page);
+
+  const started = Promise.withResolvers<undefined>();
+  const respond = Promise.withResolvers<undefined>();
+  await page.route('**/api/host/quizzes/*', async (route) => {
+    if (route.request().method() !== 'PUT' || route.request().postDataJSON().title !== 'Tên tạm') {
+      return route.continue();
+    }
+    started.resolve(undefined);
+    await respond.promise;
+    await route.continue();
+  });
+  const final = page.waitForResponse(
+    (response) => response.request().method() === 'PUT' && response.request().postDataJSON().title === 'Tên cuối',
+    { timeout: 10_000 },
+  );
+  try {
+    await title.fill('Tên tạm');
+    await started.promise;
+    await title.fill('Tên cuối');
+    await page.getByRole('link', { name: 'Bộ câu hỏi' }).click();
+  } finally {
+    respond.resolve(undefined);
+  }
+  // Không mở lại editor: bản cuối phải tự lên server, để thư viện và trận đấu dùng đúng nội dung.
+  expect((await final).ok()).toBe(true);
+  await page.reload();
+  await expect(page.getByRole('link', { name: 'Tên cuối', exact: true })).toBeVisible();
+});
+
+test('phục hồi thao tác hoàn tác sau khi tải lại tab giữa hai lần lưu', async ({ page }) => {
+  await page.getByRole('button', { name: 'Tạo bộ câu hỏi' }).click();
+  const title = page.getByLabel('Tên bộ câu hỏi');
+  const original = 'Tên trước khi tải lại';
+  await title.fill(original);
+  await saved(page);
+  const quizUrl = page.url();
+
+  const commit = Promise.withResolvers<boolean>();
+  const respond = Promise.withResolvers<undefined>();
+  await page.route('**/api/host/quizzes/*', async (route) => {
+    if (route.request().method() !== 'PUT' || route.request().postDataJSON().title !== 'Tên đã gửi') {
+      return route.continue();
+    }
+    const response = await route.fetch();
+    commit.resolve(response.ok());
+    await respond.promise;
+    await route.fulfill({ response });
+  });
+
+  try {
+    await title.fill('Tên đã gửi');
+    expect(await commit.promise).toBe(true);
+    await title.fill(original);
+    await page.getByRole('link', { name: 'Bộ câu hỏi' }).click();
+    await page.reload();
+    await page.goto(quizUrl);
+    await expect(title).toHaveValue(original);
+    await saved(page);
+  } finally {
+    respond.resolve(undefined);
+  }
+});
+
+test('giữ bản nháp qua điều hướng và lưu thành bộ mới khi sửa ở hai tab', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Tạo bộ câu hỏi' }).click();
   const title = page.getByLabel('Tên bộ câu hỏi');
   await title.fill('Hai tab');
@@ -194,11 +299,18 @@ test('nhân bản, xóa, và không ghi đè khi sửa ở hai tab', async ({ pa
   await expect(page.getByText('vừa được sửa ở tab khác')).toBeVisible();
   // Trình duyệt ghi lỗi 409 vào console; đây là phản hồi mong đợi.
   expect(problems.splice(0).every((p) => p.includes('409'))).toBe(true);
+  await page.getByRole('link', { name: 'Bộ câu hỏi' }).click();
+  await page.getByRole('link', { name: 'Hai tab, bản mới', exact: true }).click();
+  await expect(title).toHaveValue('Hai tab, bản cũ');
+  await expect(page.getByRole('button', { name: 'Lưu thành bộ mới' })).toBeVisible();
   page.once('dialog', (d) => d.accept());
-  await page.getByRole('button', { name: 'Tải lại trang' }).click();
-  await expect(title).toHaveValue('Hai tab, bản mới');
+  await page.reload();
+  await expect(title).toHaveValue('Hai tab, bản cũ');
+  await page.getByRole('button', { name: 'Lưu thành bộ mới' }).click();
+  await expect(title).toHaveValue('Hai tab, bản cũ (bản sao)');
 
   await page.getByRole('link', { name: 'Bộ câu hỏi' }).click();
+  await expect(page.getByRole('link', { name: 'Hai tab, bản mới', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Nhân bản Hai tab, bản mới' }).click();
   const copy = page.getByRole('link', { name: 'Hai tab, bản mới (bản sao)' });
   await expect(copy).toBeVisible();

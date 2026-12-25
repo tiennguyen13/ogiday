@@ -186,7 +186,7 @@ test('mời ra, khóa phòng, sai PIN và kết thúc sớm', async ({ page: hos
   await host.getByRole('button', { name: 'Khóa phòng' }).click();
   await expect(host.getByRole('button', { name: 'Đang khóa phòng' })).toBeVisible();
   const join = an.getByRole('button', { name: 'Vào chơi' });
-  // Trang tự nối lại sau khi bị mời ra.
+  // Đã ra khỏi phòng thì không cần giữ kết nối, nên không báo mất kết nối.
   await expect(an.getByText('Mất kết nối')).toBeHidden();
   await join.tap();
   await expect(an.getByText('Phòng đã khóa')).toBeVisible();
@@ -244,4 +244,114 @@ test('mất mạng lúc chọn đáp án thì tự gửi khi có mạng lại', 
   await host.getByRole('button', { name: 'Kết thúc trận' }).click();
   await host.getByRole('dialog').getByRole('button', { name: 'Kết thúc trận' }).click();
   await expect(heading(page)).toHaveText('Hạng 1/1');
+});
+
+test('tab nhập sai PIN không làm mất chỗ của tab đang chơi', async ({ page: host, newPhone }) => {
+  const { pin, url } = await openRoom(host);
+  const playing = await newPhone({ desktop: true });
+  const other = await playing.context().newPage();
+  await Promise.all([playing.goto(url), other.goto(url)]);
+  await playing.getByLabel('Tên của bạn').fill('An');
+  await playing.getByRole('button', { name: 'Vào chơi' }).click();
+  await expect(heading(playing)).toHaveText('Vào phòng rồi!');
+
+  await other.getByLabel('Mã PIN').fill(pin === '000000' ? '000001' : '000000');
+  await other.getByLabel('Tên của bạn').fill('Bình');
+  await other.getByRole('button', { name: 'Vào chơi' }).click();
+  await expect(other.getByText('Không tìm thấy phòng với mã PIN này.')).toBeVisible();
+  await playing.reload();
+  await expect(heading(playing)).toHaveText('Vào phòng rồi!');
+  await expect(host.getByRole('heading', { name: '1 người đã vào' })).toBeVisible();
+  await expect(host.getByText('An', { exact: true })).toBeVisible();
+});
+
+test('server nhận lệnh vào phòng nhưng phản hồi bị mất: tải lại trang vẫn giữ đúng chỗ', async ({
+  page: host,
+  newPhone,
+}) => {
+  const { url } = await openRoom(host);
+  const page = await newPhone({ desktop: true });
+  // Bỏ cả ACK lẫn trạng thái phòng, để điện thoại không biết mình đã vào. Chỉ token lưu trước khi
+  // gửi mới giúp vào lại đúng chỗ.
+  let blocking = true;
+  let droppedAck = false;
+  await page.routeWebSocket(/socket\.io/, (ws) => {
+    const server = ws.connectToServer();
+    let joinAck: string | undefined;
+    ws.onMessage((message) => {
+      const packet = /^42\/play,(\d+)\["join",/.exec(String(message));
+      if (packet) joinAck = `43/play,${packet[1]}[`;
+      server.send(message);
+    });
+    server.onMessage((message) => {
+      const text = String(message);
+      if (blocking && joinAck && text.startsWith(joinAck)) {
+        droppedAck = true;
+        return;
+      }
+      if (blocking && text.startsWith('42/play,["state",')) return;
+      ws.send(message);
+    });
+  });
+  await page.goto(url);
+  await page.getByLabel('Tên của bạn').fill('Vy');
+  await page.getByRole('button', { name: 'Vào chơi' }).click();
+  await expect(host.getByRole('heading', { name: '1 người đã vào' })).toBeVisible();
+  // Điện thoại chờ ACK 5 giây; chừa thêm thời gian cho timer và vẽ lại khi máy chạy test bận.
+  await expect(page.getByText('Không kết nối được. Hãy kiểm tra Wi-Fi rồi thử lại.')).toBeVisible({
+    timeout: 10_000,
+  });
+  expect(droppedAck).toBe(true);
+
+  blocking = false;
+  await page.reload();
+  await expect(heading(page)).toHaveText('Vào phòng rồi!');
+  await expect(host.getByRole('heading', { name: '1 người đã vào' })).toBeVisible();
+  await expect(host.getByText('Vy')).toBeVisible();
+});
+
+test('gói đáp án bị mất thì chờ xác nhận và chỉ gửi lại từng lượt', async ({ page: host, newPhone }) => {
+  test.setTimeout(60_000);
+  const { url } = await openRoom(host);
+
+  // Kết nối vẫn mở và vẫn nhận tin từ server, chỉ có gói đáp án gửi đi là bị bỏ.
+  const page = await newPhone({ desktop: true });
+  let dropAnswers = false;
+  let sent = 0;
+  await page.routeWebSocket(/socket\.io/, (ws) => {
+    const server = ws.connectToServer();
+    ws.onMessage((message) => {
+      if (String(message).includes('"answer"')) {
+        sent += 1;
+        if (dropAnswers) return;
+      }
+      server.send(message);
+    });
+  });
+  await page.goto(url);
+  await page.getByLabel('Tên của bạn').fill('Vy');
+  await page.getByRole('button', { name: 'Vào chơi' }).click();
+  await expect(heading(page)).toHaveText('Vào phòng rồi!');
+  await host.getByRole('button', { name: 'Bắt đầu' }).click();
+  const answer = page.getByRole('button', { name: 'Sao Thủy' });
+  await expect(answer).toBeVisible();
+
+  dropAnswers = true;
+  await answer.click();
+  await expect(page.getByText('Đang gửi…')).toBeVisible();
+  await expect(page.getByText('Đã chốt!')).toBeHidden();
+  // Hết hạn chờ xác nhận thì nói thật là chưa gửi được, và tự gửi lại.
+  await expect(page.getByText('Chưa gửi được, đang tự gửi lại…')).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(host.getByText('0/1')).toBeVisible();
+  await expect(answer).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Sao Kim' })).toBeDisabled();
+
+  // Sau khi nối lại, đã có một lần gửi đang chờ ACK. Chạm thêm không được gửi chồng.
+  await expect.poll(() => sent).toBe(2);
+  await answer.click({ clickCount: 3 });
+  dropAnswers = false;
+  await expect(heading(page)).toHaveText('Trúng phóc!', { timeout: 10_000 });
+  expect(sent).toBe(3);
 });
