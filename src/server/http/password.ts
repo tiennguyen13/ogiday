@@ -5,7 +5,27 @@ const R = 8;
 const P = 1;
 const KEY_LENGTH = 32;
 
+/** Số lượt băm đang chạy hoặc đang chờ. Quá số này thì báo bận thay vì dồn thêm. */
+const MAX_QUEUED = 3;
+
+export class PasswordBusyError extends Error {}
+
+let queue: Promise<unknown> = Promise.resolve();
+let waiting = 0;
+
+/**
+ * Mỗi lượt băm cần khoảng 128 MB. Chạy lần lượt để nhiều lượt đăng nhập cùng lúc không
+ * làm bộ nhớ vọt lên (đo được 700 MB với 5 lượt song song).
+ */
 function derive(password: string, salt: Buffer, options: ScryptOptions): Promise<Buffer> {
+  if (waiting >= MAX_QUEUED) return Promise.reject(new PasswordBusyError());
+  waiting += 1;
+  const turn = queue.then(() => scryptKey(password, salt, options));
+  queue = turn.catch(() => undefined);
+  return turn.finally(() => (waiting -= 1));
+}
+
+function scryptKey(password: string, salt: Buffer, options: ScryptOptions): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const maxmem = 256 * 1024 * 1024;
     scrypt(password.normalize('NFKC'), salt, KEY_LENGTH, { ...options, maxmem }, (error, key) =>

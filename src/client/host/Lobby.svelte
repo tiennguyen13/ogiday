@@ -46,7 +46,7 @@
           <button
             type="button"
             aria-label="Mời {player.name} ra"
-            onclick={() => room.send({ type: 'kick', playerId: player.id })}>✕</button
+            onclick={() => room.send({ type: 'kick', roomId: view.roomId, playerId: player.id })}>✕</button
           >
         </li>
       {/each}

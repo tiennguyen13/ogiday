@@ -95,14 +95,14 @@ Server là nguồn dữ liệu duy nhất. `game/` không phụ thuộc mạng h
 
 | Hướng | Event | Nội dung |
 |---|---|---|
-| Player → server | `join` | PIN, nickname; trả về token phiên |
+| Player → server | `join` | PIN, nickname và token phiên ngẫu nhiên do điện thoại tạo; gửi lại cùng token giữ nguyên chỗ |
 | Player → server | `answer` | ID câu, ID đáp án; có ack |
 | Host → server | `command` | create, settings, advance, pause, lock, kick, end |
 | Server → client | `state` | Toàn bộ trạng thái theo vai trò; gửi cho host tối đa 10 lần/giây |
 | Server → player | `bye` | Phòng hết hạn, bị mời ra, hoặc đã mở ở nơi khác |
 | Cả hai | `clock` | Đồng bộ giờ và kiểm tra kết nối còn sống |
 
-Host dùng namespace `/host`, người chơi dùng `/play`. Chỉ chạy WebSocket. Token vào lại phòng gửi khi bắt tay. `advance` kèm số bước hiện tại để bấm đúp không nhảy hai màn hình.
+Host dùng namespace `/host`, người chơi dùng `/play`. Chỉ chạy WebSocket. Token vào lại phòng gửi khi bắt tay. Lệnh điều khiển kèm ID phòng để lệnh cũ không tác động lên phòng mới. `advance` kèm số bước hiện tại để bấm đúp không nhảy hai màn hình.
 
 Khi kết nối lại, client nhận một snapshot đầy đủ thay vì phát lại các event cũ. Snapshot trong `intro` và `answering` **không chứa đáp án đúng**.
 
@@ -226,9 +226,22 @@ API chưa được hỗ trợ rộng, như `moveBefore()`, phải có fallback. 
 - Container chạy bằng user thường, file hệ thống chỉ đọc, bỏ mọi capability.
 - Bản sao lưu bỏ phiên đăng nhập, quyền file `0600`, thư mục `0700`.
 
+**Sau review ngày 2026-12-24:**
+
+- Điện thoại chỉ mở kết nối khi bấm "Vào chơi". Server ngắt kết nối không vào phòng sau 30 giây (chưa vào namespace nào thì sau 10 giây), nhận tối đa 500 kết nối (đủ cho cả phòng 200 người vào lại khi kết nối cũ chưa bị phát hiện là đã mất) và 200 kết nối chưa vào phòng. Kết thúc trận thì trả chỗ ngay sau khi gửi kết quả. Host luôn vào được: qua localhost, hoặc bằng phiên đăng nhập khi bật `ALLOW_LAN_HOST`.
+- Băm mật khẩu chạy lần lượt; quá 3 lượt thì trả 503. 5 lượt đăng nhập cùng lúc trước đây đẩy server macOS lên 707 MB, nay tối đa 394 MB.
+- Đo bộ nhớ: trên Linux (Docker) server dùng khoảng 62 MB, mỗi lượt băm thêm khoảng 130 MB trong chốc lát. Trên macOS con số lớn hơn nhiều (264 MB lúc rảnh, chủ yếu do cách macOS tính vùng nhớ của V8; heap JS chỉ vài MB).
+- Pháo giấy giới hạn 4 triệu điểm ảnh, thay vì tới 33 triệu trên màn hình 4K.
+- Không xin khóa sáng màn hình hai lần cùng lúc.
+- Test không còn để lại thư mục tạm. E2E dọn phòng sau mỗi test, nên một test lỗi không kéo các test sau lỗi theo.
+- Điện thoại chỉ báo "Đã chốt" khi server đã nhận. Trước đó là "Đang gửi…"; quá 5 giây chưa có xác nhận thì báo "Chưa gửi được", tự nối lại rồi gửi lại, mỗi lúc chỉ một lần gửi đang chờ.
+- Câu ghi lịch sử lỗi được giữ lại và thử ghi lại theo đúng thứ tự. SQLite chờ khóa tối đa 50 ms; server thử lại sau 500 ms và ghi tối đa một câu mỗi lượt. Sau khi đóng phòng, server tiếp tục thử trong thời gian ngắn và báo host nếu còn thiếu câu hoặc chưa ghi được thời điểm kết thúc.
+- Trong lúc trận còn mở hoặc đang ghi lại lịch sử, API từ chối xóa trận. Khi nhận tín hiệu dừng, server ngừng nhận kết nối mới ngay, chờ tối đa khoảng 2,5 giây cho các lượt ghi lịch sử đang chờ (ghi log những trận chưa lưu xong), rồi cho request đang chạy (trên cả cổng chính và cổng quản trị) và WebSocket tối đa 5 giây để đóng êm. Hàng chờ lịch sử thuộc về bước lưu nốt này tới khi ghi xong hoặc hết hạn, kể cả khi HTTP server đã đóng trước vì không còn ai kết nối. Hết hạn thì cắt hẳn: một điện thoại vừa rớt mạng từng giữ server 30 giây.
+- Từ chối namespace mặc định `/`: vào được đó thì kết nối thoát hạn bắt tay mà không chịu giới hạn nào. Người chơi bị mời ra, bị thay thế hoặc hết trận mà client vẫn giữ kết nối trơ thì sau 10 giây server đóng hẳn, bỏ cả phần còn kẹt trong bộ đệm ghi nếu đường truyền treo.
+
 **Giới hạn đã biết:**
 
-- Người trong Wi-Fi có thể mở hàng nghìn kết nối hoặc chiếm chỗ bằng tên giả. Host khóa phòng và mời ra được, nhưng chưa giới hạn số kết nối theo địa chỉ, vì trong Docker cả phòng chung một địa chỉ.
+- Người trong Wi-Fi vẫn có thể chiếm hết chỗ bằng kết nối hoặc tên giả, làm người khác không vào được. Bộ nhớ thì đã được chặn: tối đa 500 kết nối, kết nối không vào phòng bị ngắt sau 30 giây, máy host luôn vào được. Không giới hạn theo địa chỉ, vì trong Docker cả phòng chung một địa chỉ. Host khóa phòng và mời ra được.
 - Cookie host gửi cho mọi app khác chạy trên `localhost` của máy, vì cookie không phân biệt cổng.
 - Điện thoại kết nối bằng HTTP, nên người cùng Wi-Fi có thể nghe lén nickname, token và đáp án. Mật khẩu host không đi qua Wi-Fi khi dùng `localhost`. HTTPS là tùy chọn sau MVP vì điện thoại phải tin cậy chứng chỉ.
 
@@ -305,7 +318,8 @@ Không ai mất điểm hay đáp án sau khi rớt mạng; lịch sử khớp �
 
 - WebKit được chạy lại một lần nếu lỗi. Playwright 1.66 thỉnh thoảng giao chuột cho WebKit với tọa độ ngang sai (đo được x=1755 khi gửi x=44), làm khoảng 1/100 lần chạy bấm trượt. Khi tìm lỗi này đã sửa thêm: kéo câu hỏi không còn bôi đen chữ.
 - Firefox: 13/14 test đạt ở lần chạy đầu. Test chơi trận lỗi chập chờn khoảng 1/5 lần: điện thoại hiện "Đã chốt" ngay, nhưng server nhận đáp án trễ 0,7-8 giây, nên màn host chưa kịp hiện "1/3". Đã loại trừ: trang bị hãm timer, axe mở trang phụ, chu kỳ ping. Chưa rõ do app hay do Firefox khi Playwright điều khiển. Cần thử bằng Firefox thật trên Android.
-- Test lỗi giữa trận để lại phòng mở, làm các test sau trong cùng lượt chạy lỗi theo.
+- Sau review 2026-12-24: hai lượt chạy Firefox được 14/14 và 13/14. Lần lỗi là test đổi hạng: bảng xếp hạng không đổi sau khi ba điện thoại chọn đáp án, khớp với hiện tượng đáp án tới trễ ở trên. Lỗi không còn kéo các test sau lỗi theo.
+- Nguyên nhân thật (2026-12-25, sửa lại kết luận "Firefox tự treo" trước đó): chính server bị đứng. Trên máy phát triển, mỗi lần đóng một kết nối tới IP LAN, lệnh `close()` chặn luồng chính đúng 1 giây (đo bằng `sample` của macOS; CPU gần như không chạy). Kết nối qua localhost và client Node không bị. Máy có CrowdStrike Falcon (bộ lọc mạng) và tường lửa macOS ở chế độ stealth; chưa tách được do cái nào vì không tắt chúng. Có lần server đứng liền 5,9 giây, lâu hơn `pingInterval + pingTimeout`, nên timer ping chạy trước khi kịp đọc các gói pong đang chờ, và cả ba điện thoại cùng bị `ping timeout` trong một mili giây. Firefox lộ ra nhiều hơn vì đóng và mở kết nối nhiều hơn trong lúc chạy axe. **Nếu máy host thật có phần mềm tương tự, mỗi điện thoại rớt mạng sẽ làm cả phòng đứng 1 giây.** Cần thử trên máy host không có bộ lọc mạng, và trên máy công ty trước khi dùng thật.
 
 ## 8. Rủi ro
 

@@ -87,6 +87,10 @@ export class Game {
     return this.#phase;
   }
 
+  get step(): number {
+    return this.#step;
+  }
+
   /** Thời điểm cần gọi `tick()`, hoặc null nếu đang chờ host. */
   get timerAt(): number | null {
     if (this.#endsAt === null) return null;
@@ -320,7 +324,8 @@ export class Game {
       const points = correct ? pointsFor(ms, question.timeLimit, question.multiplier) : 0;
       player.result = { correct, points };
       player.score += points;
-      if (correct) player.correctMs += ms;
+      // Lịch sử lưu thời gian theo mili giây nguyên. Dùng cùng độ chính xác để phân hạng.
+      if (correct) player.correctMs += Math.round(ms);
     }
     this.#enter('reveal', this.#autoMs(this.#settings.revealSeconds));
   }

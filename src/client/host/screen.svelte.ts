@@ -25,15 +25,21 @@ export const fullscreen = new Fullscreen();
  */
 export function keepAwake(): () => void {
   let lock: WakeLockSentinel | undefined;
+  let requesting = false;
   let stopped = false;
   const request = async () => {
-    if (document.hidden || stopped || !('wakeLock' in navigator)) return;
+    // Lúc mở trang và lúc hiện lại tab có thể gọi cùng lúc; chỉ giữ một khóa.
+    if (document.hidden || stopped || requesting || (lock && !lock.released)) return;
+    if (!('wakeLock' in navigator)) return;
+    requesting = true;
     try {
       const next = await navigator.wakeLock.request('screen');
       if (stopped) await next.release();
       else lock = next;
     } catch {
       // Pin yếu hoặc bị hệ điều hành từ chối.
+    } finally {
+      requesting = false;
     }
   };
   void request();

@@ -72,9 +72,12 @@
           {/each}
         </div>
         <p class="status" role="status">
+          <!-- Chỉ báo "Đã chốt" khi server đã nhận, không phải ngay lúc chạm. -->
           {#if session.notice}{session.notice}
+          {:else if view.answeredId}Đã chốt! Chờ mọi người…
           {:else if session.chosenId && !session.online}Sẽ gửi đáp án ngay khi có mạng.
-          {:else if session.chosenId}Đã chốt! Chờ mọi người…{/if}
+          {:else if session.chosenId && session.unconfirmed}Chưa gửi được, đang tự gửi lại…
+          {:else if session.chosenId}Đang gửi…{/if}
         </p>
       </section>
     {:else if view.phase === 'reveal' && view.result}

@@ -1,22 +1,26 @@
-import { existsSync, mkdtempSync, readdirSync, utimesSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import sharp from 'sharp';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app.ts';
 import { loadConfig } from '../../src/server/config.ts';
 import { getGame, saveRound } from '../../src/server/db/history.ts';
 import { openDb } from '../../src/server/db/index.ts';
 import { createQuiz } from '../../src/server/db/quizzes.ts';
+import { Game } from '../../src/server/game/game.ts';
 import { removeOrphanImages } from '../../src/server/media.ts';
 import type { Question } from '../../src/shared/game.ts';
 import { newQuestion, type QuizSummary, type StoredQuiz } from '../../src/shared/quiz.ts';
 
 const HOST = 'localhost:3000';
+const dataDirs: string[] = [];
+afterEach(() => dataDirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true })));
 
 async function setup() {
   const db = openDb(null);
   const dataDir = mkdtempSync(join(tmpdir(), 'quiz-data-'));
+  dataDirs.push(dataDir);
   let address = '127.0.0.1';
   const app = createApp({ ...loadConfig({}), dataDir }, db, () => address);
   let cookie = '';
@@ -156,6 +160,23 @@ describe('ảnh', () => {
     expect(existsSync(join(t.dataDir, 'uploads'))).toBe(false);
   });
 
+  it('không tạo, nhân bản hoặc ghi đè bộ câu hỏi khi ảnh tham chiếu đã mất', async () => {
+    const image = { id: 'a'.repeat(24), alt: '' };
+    const quiz = { title: 'Bộ có ảnh', questions: [{ ...finished(), image }] };
+    expect((await t.api('POST', '/quizzes', quiz)).status).toBe(422);
+    const existing = createQuiz(t.db, quiz);
+    const url = `/quizzes/${existing.id}`;
+    expect((await t.api('POST', `${url}/copy`)).status).toBe(422);
+    const edit = { ...quiz, title: 'Bản đang sửa', revision: existing.revision };
+    const blocked = await t.api('PUT', url, edit);
+    expect(blocked.status).toBe(422);
+    expect(await blocked.json()).toMatchObject({ error: expect.stringContaining('câu 1') });
+    expect(await (await t.api('GET', url)).json()).toMatchObject({ title: quiz.title, revision: existing.revision });
+    const repaired = { ...edit, questions: [{ ...finished(), image: null }] };
+    expect((await t.api('PUT', url, repaired)).status).toBe(200);
+    expect((await t.api('PUT', url, edit)).status).toBe(409);
+  });
+
   it('không phục vụ file ngoài thư mục ảnh', async () => {
     for (const path of ['/media/../quiz.sqlite', '/media/..%2fquiz.sqlite', '/media/x.webp']) {
       expect((await t.request('GET', path)).status).toBe(404);
@@ -177,7 +198,7 @@ describe('ảnh', () => {
 describe('lịch sử', () => {
   const play = () => {
     const q = finished();
-    const player = { score: 900, correctMs: 10.4, points: 900, ms: 10.4, correct: true };
+    const player = { score: 900, correctMs: 10, points: 900, ms: 10.4, correct: true };
     saveRound(
       t.db,
       { id: 'g', title: 'Trận', questions: [q, finished()], startedAt: new Date(2026, 0, 2, 1, 30) },
@@ -190,6 +211,30 @@ describe('lịch sử', () => {
       },
     );
   };
+
+  it('xếp hạng giống trận live khi thời gian đúng chỉ lệch dưới một mili giây', async () => {
+    let now = 0;
+    const q = { ...finished(), timeLimit: null };
+    const quiz = { title: 'Trận', questions: [q] };
+    const game = new Game(quiz, { now: () => now });
+    game.addPlayer('a', 'An');
+    game.addPlayer('b', 'Bình');
+    game.advance(game.step);
+    game.advance(game.step);
+    now = 100.1;
+    game.answer('a', q.id, q.correctId);
+    now = 100.2;
+    game.answer('b', q.id, q.correctId);
+    const round = game.round;
+    if (!round) throw new Error('Thiếu kết quả câu hỏi');
+    const liveRanks = [...game.playerViews().values()].map(({ name, rank }) => ({ name, rank }));
+    expect(liveRanks).toEqual([{ name: 'An', rank: 1 }, { name: 'Bình', rank: 1 }]);
+    saveRound(t.db, { ...quiz, id: 'g', startedAt: new Date() }, round);
+    expect(getGame(t.db, 'g')?.players.map(({ name, rank }) => ({ name, rank }))).toEqual(liveRanks);
+    const csv = await (await t.api('GET', '/games/g/results.csv')).text();
+    expect(csv).toContain('\r\n1,An,1000,');
+    expect(csv).toContain('\r\n1,Bình,1000,');
+  });
 
   it('xuất kết quả ra CSV, vô hiệu hóa tên giống công thức', async () => {
     play();

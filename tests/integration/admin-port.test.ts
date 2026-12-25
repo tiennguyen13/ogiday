@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type AddressInfo } from 'node:net';
 import { request } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -40,6 +40,7 @@ describe.skipIf(!lan)('cổng quản trị khi chạy trong Docker', () => {
   let server: ChildProcess;
   let port: number;
   let adminPort: number;
+  let dataDir: string;
 
   beforeEach(async () => {
     [port, adminPort] = [await freePort(), await freePort()];
@@ -49,7 +50,7 @@ describe.skipIf(!lan)('cổng quản trị khi chạy trong Docker', () => {
         ...process.env,
         PORT: String(port),
         ADMIN_PORT: String(adminPort),
-        DATA_DIR: mkdtempSync(join(tmpdir(), 'quiz-admin-')),
+        DATA_DIR: (dataDir = mkdtempSync(join(tmpdir(), 'quiz-admin-'))),
       },
       stdio: 'ignore',
     });
@@ -58,7 +59,11 @@ describe.skipIf(!lan)('cổng quản trị khi chạy trong Docker', () => {
       await new Promise((done) => setTimeout(done, 100));
     }
   });
-  afterEach(() => server.kill());
+  afterEach(async () => {
+    server.kill();
+    await new Promise((done) => server.once('exit', done));
+    rmSync(dataDir, { recursive: true, force: true });
+  });
 
   const connectHost = (to: number, cookie: string) =>
     new Promise<string>((done) => {

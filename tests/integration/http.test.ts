@@ -1,7 +1,7 @@
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/server/app.ts';
 import { loadConfig } from '../../src/server/config.ts';
 import { openDb } from '../../src/server/db/index.ts';
@@ -12,6 +12,7 @@ const HOST = 'localhost:3000';
 const clientDir = mkdtempSync(join(tmpdir(), 'quiz-client-'));
 writeFileSync(join(clientDir, 'index.html'), '<script nonce="__CSP_NONCE__"></script>');
 writeFileSync(join(clientDir, 'host.html'), 'trang host');
+afterAll(() => rmSync(clientDir, { recursive: true, force: true }));
 
 type Options = { method?: string; body?: unknown; headers?: Record<string, string>; from?: string };
 
@@ -90,6 +91,14 @@ describe('mật khẩu host', () => {
     expect(await (await t.request('/api/host/session', { headers })).json()).toMatchObject({
       authenticated: false,
     });
+  });
+
+  it('nhiều lượt đăng nhập cùng lúc thì băm lần lượt, lượt dư được báo bận', async () => {
+    await t.post('/api/host/setup', { password: PASSWORD });
+    const statuses = await Promise.all(
+      Array.from({ length: 5 }, (_, i) => t.post('/api/host/login', { password: PASSWORD }, { from: `127.0.0.${i + 2}` })),
+    ).then((list) => list.map((res) => res.status).sort());
+    expect(statuses).toEqual([200, 200, 200, 503, 503]);
   });
 
   it('khóa tạm sau 5 lần thử sai', async () => {

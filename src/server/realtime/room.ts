@@ -1,4 +1,4 @@
-import { createHash, randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { createHash, randomInt, randomUUID } from 'node:crypto';
 import { PIN_LENGTH, type GameSettings, type Quiz } from '../../shared/game.ts';
 import { Game, type Round } from '../game/game.ts';
 
@@ -13,7 +13,11 @@ export class Room {
   readonly id = randomUUID();
   readonly game: Game;
   startedAt: Date | null = null;
-  #savedRound = -1;
+  /** Câu đã công bố mới nhất đã vào hàng chờ lưu. */
+  #queuedRound = -1;
+  /** Câu đã công bố nhưng chưa ghi được vào database, theo đúng thứ tự. */
+  readonly #unsaved: Round[] = [];
+  #savedAny = false;
   readonly #tokens = new Map<string, string>();
   readonly #onTimer: () => void;
   #timer: NodeJS.Timeout | undefined;
@@ -23,12 +27,14 @@ export class Room {
     this.#onTimer = options.onTimer;
   }
 
-  join(name: string): { playerId: string; token: string } {
+  join(name: string, token: string): string {
+    const hash = sha256(token);
+    const existing = this.#tokens.get(hash);
+    if (existing) return existing;
     const playerId = randomUUID();
     this.game.addPlayer(playerId, name);
-    const token = randomBytes(32).toString('base64url');
-    this.#tokens.set(sha256(token), playerId);
-    return { playerId, token };
+    this.#tokens.set(hash, playerId);
+    return playerId;
   }
 
   playerIdFor(token: string): string | undefined {
@@ -40,16 +46,31 @@ export class Room {
     this.game.removePlayer(playerId);
   }
 
-  /** Trả về kết quả câu vừa công bố nếu chưa được lấy, để mỗi câu chỉ lưu một lần. */
-  takeRound(): Round | null {
+  /** Đưa kết quả câu vừa công bố vào hàng chờ lưu, mỗi câu một lần. */
+  queueRound(): void {
     const { round } = this.game;
-    if (!round || round.index <= this.#savedRound) return null;
-    this.#savedRound = round.index;
-    return round;
+    if (!round || round.index <= this.#queuedRound) return;
+    this.#queuedRound = round.index;
+    this.#unsaved.push(round);
   }
 
+  /** Chỉ lấy câu khỏi hàng đợi sau khi ghi thành công. */
+  saveNextRound(write: (round: Round) => void): void {
+    const round = this.#unsaved[0];
+    if (!round) return;
+    write(round);
+    this.#unsaved.shift();
+    this.#savedAny = true;
+  }
+
+  /** Số câu đã công bố mà chưa lưu được. */
+  get unsavedRounds(): number {
+    return this.#unsaved.length;
+  }
+
+  /** Trận đã có bản ghi trong lịch sử. */
   get hasSavedRounds(): boolean {
-    return this.#savedRound >= 0;
+    return this.#savedAny;
   }
 
   /** Gọi sau mỗi thay đổi để timer luôn khớp với giai đoạn hiện tại. */

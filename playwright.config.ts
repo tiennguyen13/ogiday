@@ -1,9 +1,7 @@
-import { mkdtempSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
 
-const port = 3210;
+// Đổi cổng khi chạy song song nhiều bản checkout: E2E_PORT=3220 pnpm test:e2e
+const port = Number(process.env.E2E_PORT ?? 3210);
 
 // Mỗi lần chạy dùng một trình duyệt, vì test cần server mới tinh: BROWSER=webkit pnpm test:e2e
 const DEVICES = {
@@ -26,8 +24,10 @@ export default defineConfig({
     { name: browser, use: devices[DEVICES[browser]] },
   ],
   webServer: {
-    command: 'node src/server/main.ts',
+    command: 'node tests/e2e/server.ts',
     url: `http://localhost:${port}/api/health`,
-    env: { PORT: String(port), DATA_DIR: mkdtempSync(join(tmpdir(), 'quiz-e2e-')) },
+    env: { PORT: String(port) },
+    // Mặc định Playwright giết thẳng server; SIGTERM cho script kịp xóa dữ liệu test.
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 5000 },
   },
 });

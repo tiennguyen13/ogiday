@@ -20,6 +20,7 @@
   const isLast = $derived(game.questionNumber === game.questionCount);
   let endDialog: ConfirmDialog;
   let settingsDialog: Settings;
+  let endRoomId: string;
 
   /** Màn hình đang tự chuyển, hoặc sẽ tự chuyển nếu không bị tạm dừng. */
   const auto = $derived(
@@ -142,6 +143,11 @@
       {#if game.phase !== 'lobby'}<span>Câu {game.questionNumber}/{game.questionCount}</span>{/if}
       {#if !room.online}<span class="error" role="alert">Mất kết nối, đang nối lại…</span>{/if}
       {#if room.error}<span class="error" role="alert">{room.error}</span>{/if}
+      {#if state.unsavedRounds > 0}
+        <span class="error" role="alert">
+          Chưa lưu được {state.unsavedRounds} câu vào lịch sử. Trận vẫn chơi bình thường, server sẽ thử lưu lại.
+        </span>
+      {/if}
     </div>
     <div class="actions">
       {#if game.phase === 'lobby'}
@@ -149,7 +155,7 @@
       {:else if auto}
         <Button
           variant="plain"
-          onclick={() => room.send({ type: 'pause', step: game.step, paused: !paused })}
+          onclick={() => room.send({ type: 'pause', roomId: state.roomId, step: game.step, paused: !paused })}
         >
           {paused ? 'Tiếp tục tự chuyển' : 'Tạm dừng'}
         </Button>
@@ -158,15 +164,18 @@
         <Button
           variant="plain"
           aria-pressed={game.locked}
-          onclick={() => room.send({ type: 'lock', locked: !game.locked })}
+          onclick={() => room.send({ type: 'lock', roomId: state.roomId, locked: !game.locked })}
         >
           {game.locked ? 'Đang khóa phòng' : 'Khóa phòng'}
         </Button>
-        <Button variant="plain" onclick={() => endDialog.open()}>Kết thúc trận</Button>
+        <Button variant="plain" onclick={() => {
+          endRoomId = state.roomId;
+          endDialog.open();
+        }}>Kết thúc trận</Button>
       {/if}
       <Button
         disabled={!room.online}
-        onclick={() => room.send({ type: 'advance', step: game.step })}
+        onclick={() => room.send({ type: 'advance', roomId: state.roomId, step: game.step })}
       >
         {action}{#if auto && game.endsAt !== null}<span class="seconds" aria-hidden="true"
             ><Seconds endsAt={game.endsAt} /></span
@@ -180,7 +189,7 @@
   bind:this={settingsDialog}
   settings={game.settings}
   error={room.error}
-  onsave={(settings) => room.send({ type: 'settings', settings })}
+  onsave={(settings) => room.send({ type: 'settings', roomId: state.roomId, settings })}
 />
 
 <ConfirmDialog
@@ -189,7 +198,7 @@
   message="Mọi người sẽ rời phòng và không chơi tiếp trận này được."
   action="Kết thúc trận"
   cancel="Chơi tiếp"
-  onconfirm={() => room.send({ type: 'end' })}
+  onconfirm={() => room.send({ type: 'end', roomId: endRoomId })}
 />
 
 <style>

@@ -1,65 +1,32 @@
 import { Hono } from 'hono';
-import { z } from 'zod';
 import { templateCsv, toCsv } from '../../shared/csv.ts';
-import { MULTIPLIERS, type Question } from '../../shared/game.ts';
+import type { Question } from '../../shared/game.ts';
 import type { GameDetail } from '../../shared/history.ts';
-import {
-  ALT_MAX,
-  ANSWER_MAX,
-  OPTIONS_MAX,
-  OPTIONS_MIN,
-  QUESTION_MAX,
-  QUESTIONS_MAX,
-  TIME_MAX,
-  TIME_MIN,
-  TITLE_MAX,
-} from '../../shared/quiz.ts';
+import { TITLE_MAX } from '../../shared/quiz.ts';
 import type { Config } from '../config.ts';
 import { deleteGame, getGame, listGames } from '../db/history.ts';
 import type { Db } from '../db/index.ts';
 import { createQuiz, deleteQuiz, getQuiz, listQuizzes, saveQuiz } from '../db/quizzes.ts';
 import { sampleQuiz } from '../game/sample-quiz.ts';
-import { ImageError, MEDIA_ID, saveImage } from '../media.ts';
-
-const id = z.string().min(1).max(64);
-
-/** Cho phép nội dung trống vì đây là bản đang soạn. Cấu trúc thì phải luôn đúng. */
-const question: z.ZodType<Question> = z
-  .object({
-    id,
-    kind: z.enum(['choice', 'boolean']),
-    text: z.string().max(QUESTION_MAX),
-    options: z
-      .array(z.object({ id, text: z.string().max(ANSWER_MAX) }))
-      .min(OPTIONS_MIN)
-      .max(OPTIONS_MAX),
-    correctId: z.string().max(64),
-    timeLimit: z.number().int().min(TIME_MIN).max(TIME_MAX).nullable(),
-    multiplier: z.literal(MULTIPLIERS).default(1),
-    image: z.object({ id: z.string().regex(MEDIA_ID), alt: z.string().max(ALT_MAX) }).nullable(),
-  })
-  .refine((q) => new Set(q.options.map((o) => o.id)).size === q.options.length)
-  .refine((q) => q.kind === 'choice' || q.options.length === 2);
-
-const quizBody = z.object({
-  title: z.string().trim().min(1).max(TITLE_MAX),
-  questions: z
-    .array(question)
-    .max(QUESTIONS_MAX)
-    .refine((list) => new Set(list.map((q) => q.id)).size === list.length),
-});
-const quizUpdate = quizBody.extend({ revision: z.number().int().positive() });
+import { ImageError, missingImage, saveImage } from '../media.ts';
+import { quizBody, quizUpdate } from '../quiz-schema.ts';
 
 const INVALID = { error: 'Dữ liệu bộ câu hỏi không hợp lệ.' };
 const MISSING = { error: 'Không tìm thấy. Có thể đã bị xóa ở nơi khác.' };
 
 /** Mọi route ở đây đều nằm sau kiểm tra đăng nhập trong app.ts. */
-export function libraryRoutes(config: Config, db: Db) {
+export function libraryRoutes(config: Config, db: Db, isGameInUse: (id: string) => boolean) {
+  const checkImages = async (questions: Question[]) => {
+    const number = await missingImage(config.dataDir, questions);
+    return number === undefined ? null : { error: `Ảnh ở câu ${number} không còn. Hãy chọn lại hoặc bỏ ảnh.` };
+  };
   return new Hono()
     .get('/quizzes', (c) => c.json(listQuizzes(db)))
     .post('/quizzes', async (c) => {
       const body = quizBody.safeParse(await c.req.json().catch(() => null));
-      return body.success ? c.json(createQuiz(db, body.data), 201) : c.json(INVALID, 400);
+      if (!body.success) return c.json(INVALID, 400);
+      const error = await checkImages(body.data.questions);
+      return error ? c.json(error, 422) : c.json(createQuiz(db, body.data), 201);
     })
     .post('/quizzes/sample', (c) => c.json(createQuiz(db, sampleQuiz), 201))
     .get('/quizzes/:id', (c) => {
@@ -70,16 +37,20 @@ export function libraryRoutes(config: Config, db: Db) {
       const body = quizUpdate.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json(INVALID, 400);
       const quizId = c.req.param('id');
-      if (saveQuiz(db, { id: quizId, ...body.data })) {
+      const error = await checkImages(body.data.questions);
+      if (!error && saveQuiz(db, { id: quizId, ...body.data })) {
         return c.json({ revision: body.data.revision + 1 });
       }
-      return getQuiz(db, quizId)
-        ? c.json({ error: 'Bộ này vừa được sửa ở tab khác. Hãy tải lại trang.' }, 409)
-        : c.json(MISSING, 404);
+      const current = getQuiz(db, quizId);
+      if (!current) return c.json(MISSING, 404);
+      if (error && current.revision === body.data.revision) return c.json(error, 422);
+      return c.json({ error: 'Bộ này vừa được sửa ở tab khác.' }, 409);
     })
-    .post('/quizzes/:id/copy', (c) => {
+    .post('/quizzes/:id/copy', async (c) => {
       const quiz = getQuiz(db, c.req.param('id'));
       if (!quiz) return c.json(MISSING, 404);
+      const error = await checkImages(quiz.questions);
+      if (error) return c.json(error, 422);
       const title = `${quiz.title.slice(0, TITLE_MAX - 10)} (bản sao)`;
       return c.json(createQuiz(db, { title, questions: quiz.questions }), 201);
     })
@@ -110,7 +81,11 @@ export function libraryRoutes(config: Config, db: Db) {
       return csv(c.body.bind(c), `ket-qua-${day}.csv`, resultsCsv(game));
     })
     .delete('/games/:id', (c) => {
-      deleteGame(db, c.req.param('id'));
+      const id = c.req.param('id');
+      if (isGameInUse(id)) {
+        return c.json({ error: 'Trận này đang chơi hoặc đang lưu kết quả. Hãy thử lại sau.' }, 409);
+      }
+      deleteGame(db, id);
       return c.body(null, 204);
     });
 }

@@ -4,7 +4,7 @@ export type GameSummary = {
   id: string;
   title: string;
   startedAt: number;
-  /** null: server tắt trước khi trận kết thúc. */
+  /** null nếu lịch sử chưa ghi được thời điểm kết thúc. */
   endedAt: number | null;
   playerCount: number;
   /** Số câu đã chơi xong trên tổng số câu của bộ. */

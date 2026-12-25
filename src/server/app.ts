@@ -18,7 +18,12 @@ import { libraryRoutes } from './http/library.ts';
 import { htmlPage } from './http/pages.ts';
 import { uploadsDir } from './media.ts';
 
-export function createApp(config: Config, db: Db, remoteAddress: RemoteAddress = socketAddress(config)) {
+export function createApp(
+  config: Config,
+  db: Db,
+  remoteAddress: RemoteAddress = socketAddress(config),
+  isGameInUse: (id: string) => boolean = () => false,
+) {
   const app = new Hono();
   const hostOnly = requireHostMachine(config, remoteAddress);
 
@@ -45,7 +50,7 @@ export function createApp(config: Config, db: Db, remoteAddress: RemoteAddress =
   app.route('/api/host', authRoutes(db, remoteAddress));
   // Đăng ký sau authRoutes: mọi thứ từ đây trở xuống đều cần đăng nhập.
   app.use('/api/host/*', requireHost(db));
-  app.route('/api/host', libraryRoutes(config, db));
+  app.route('/api/host', libraryRoutes(config, db, isGameInUse));
 
   // HTML chỉ được trả qua hai route dưới, nên không thể vòng qua hostOnly bằng /host.html.
   app.get('/', htmlPage(config.clientDir, 'index.html'));

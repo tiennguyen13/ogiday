@@ -13,7 +13,7 @@ export function saveRound(db: Db, game: NewGame, round: Round): void {
   db.transaction((tx) => {
     tx.insert(games).values(game).onConflictDoNothing().run();
     for (const p of round.players) {
-      const totals = { score: p.score, correctMs: Math.round(p.correctMs) };
+      const totals = { score: p.score, correctMs: p.correctMs };
       tx.insert(gamePlayers)
         .values({ gameId: game.id, playerId: p.id, name: p.name, ...totals })
         .onConflictDoUpdate({ target: [gamePlayers.gameId, gamePlayers.playerId], set: totals })
@@ -34,8 +34,8 @@ export function saveRound(db: Db, game: NewGame, round: Round): void {
   });
 }
 
-export function finishGame(db: Db, id: string): void {
-  db.update(games).set({ endedAt: new Date() }).where(eq(games.id, id)).run();
+export function finishGame(db: Db, id: string, endedAt: Date): void {
+  db.update(games).set({ endedAt }).where(eq(games.id, id)).run();
 }
 
 export function listGames(db: Db): GameSummary[] {

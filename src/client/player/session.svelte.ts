@@ -9,7 +9,10 @@ import type {
 import { seedClock, syncClock } from '../ui/clock.ts';
 
 const TOKEN_KEY = 'ogiday.token';
+const PENDING_TOKEN_KEY = 'ogiday.join-token';
 const PROBE_MS = 2000;
+/** Server thường xác nhận đáp án trong vài chục mili giây. */
+const ANSWER_ACK_MS = 5000;
 
 const BYE_MESSAGE: Record<Exclude<ByeReason, 'replaced'>, string> = {
   expired: 'Phòng trước đã đóng. Nhập mã PIN để vào phòng mới.',
@@ -17,6 +20,7 @@ const BYE_MESSAGE: Record<Exclude<ByeReason, 'replaced'>, string> = {
 };
 
 type Answer = { questionId: string; optionId: string };
+type JoinAttempt = { pin: string; name: string; token: string };
 
 /** Kết nối của người chơi: vào phòng, tự vào lại khi rớt mạng, và gửi đáp án. */
 export class PlayerSession {
@@ -27,13 +31,21 @@ export class PlayerSession {
   /** Người chơi đã mở phòng ở tab hoặc máy khác. */
   replaced = $state(false);
   notice = $state('');
+  /**
+   * Đã gửi đáp án nhưng quá hạn mà server chưa xác nhận. Giữ tới khi server nhận, kể cả trong
+   * lúc tự gửi lại, để người chơi biết lần gửi đầu đã không tới thay vì thấy "Đang gửi…" mãi.
+   */
+  unconfirmed = $state(false);
   /** Giữ lại để lần vào phòng sau không phải gõ lại. */
   name = $state('');
 
   /** Đáp án đã chạm nhưng server chưa xác nhận. */
   #pending = $state.raw<Answer | null>(null);
-  #token: string | null = readToken();
-  #resend = false;
+  #attempt: symbol | undefined;
+  #recoveringJoin = readToken(true);
+  #token = this.#recoveringJoin ?? readToken();
+  #joining: JoinAttempt | undefined;
+  #awaitingSnapshot = false;
   readonly #socket: Socket<PlayerServerEvents, PlayerClientEvents>;
 
   constructor() {
@@ -45,20 +57,24 @@ export class PlayerSession {
       reconnectionDelay: 300,
       reconnectionDelayMax: 1500,
       auth: (send) => send(this.#token ? { token: this.#token } : {}),
+      // Chưa ở trong phòng thì chưa cần kết nối; server cũng ngắt kết nối nằm không.
+      autoConnect: this.#token !== null,
     });
     this.#socket.on('connect', () => {
       this.online = true;
-      this.#resend = true;
+      this.#awaitingSnapshot = true;
       syncClock(() => this.#socket.timeout(PROBE_MS).emitWithAck('clock')).catch(() => undefined);
     });
     this.#socket.on('disconnect', (reason) => {
-      this.online = false;
+      this.#attempt = undefined;
+      // Chưa vào phòng thì mất kết nối không ảnh hưởng gì; lần bấm "Vào chơi" sẽ nối lại.
+      this.online = !this.#inRoom;
       // Socket.IO không tự nối lại khi chính server ngắt (server khởi động lại, bị mời ra).
-      if (reason === 'io server disconnect' && !this.replaced) {
+      if (reason === 'io server disconnect' && !this.replaced && this.#inRoom) {
         setTimeout(() => this.#socket.connect(), 1000);
       }
     });
-    this.#socket.on('connect_error', () => (this.online = false));
+    this.#socket.on('connect_error', () => (this.online = !this.#inRoom));
     this.#socket.on('state', (view) => this.#onState(view));
     this.#socket.on('bye', (reason) => this.#onBye(reason));
     document.addEventListener('visibilitychange', () => this.#onVisible());
@@ -74,19 +90,42 @@ export class PlayerSession {
 
   async join(pin: string, name: string): Promise<string> {
     this.notice = '';
+    const previous = this.#joining;
+    const joining = previous?.pin === pin && previous.name === name
+      ? previous
+      : { pin, name, token: newToken() };
+    if (previous && previous !== joining) this.#socket.disconnect();
+    this.#joining = joining;
+    // Giữ token khi tải lại, trong phạm vi tab đang gửi yêu cầu.
+    storePendingToken(joining.token);
+    // Lệnh gửi khi chưa kết nối được giữ lại và gửi ngay khi nối xong.
+    if (!this.#socket.connected) this.#socket.connect();
     try {
-      const ack = await this.#socket.timeout(5000).emitWithAck('join', { pin, name });
-      if (!ack.ok) return ack.error;
-      this.#setToken(ack.token);
+      const ack = await this.#socket.timeout(5000).emitWithAck('join', joining);
+      if (this.#joining !== joining) return '';
+      this.#joining = undefined;
+      if (!ack.ok) {
+        storePendingToken(null);
+        return ack.error;
+      }
+      this.#setToken(joining.token);
       return '';
     } catch {
+      if (this.#joining !== joining) return '';
       return 'Không kết nối được. Hãy kiểm tra Wi-Fi rồi thử lại.';
     }
   }
 
   answer(optionId: string): void {
-    const question = this.view?.question;
-    if (!question || this.chosenId) return;
+    const view = this.view;
+    if (view?.phase !== 'answering' || !view.question || view.answeredId) return;
+    const { question } = view;
+    const pending = this.#pending;
+    if (pending?.questionId === question.id) {
+      // Chỉ gửi lại đúng lựa chọn cũ, và chỉ khi lần trước chưa được xác nhận.
+      if (pending.optionId === optionId && this.unconfirmed) this.#send();
+      return;
+    }
     this.notice = '';
     this.#pending = { questionId: question.id, optionId };
     vibrate(20);
@@ -107,10 +146,21 @@ export class PlayerSession {
   #send(): void {
     const answer = this.#pending;
     // Khi mất mạng thì giữ lại, #onState sẽ gửi sau khi vào lại phòng.
-    if (!answer || !this.#socket.connected) return;
-    this.#socket.timeout(5000).emit('answer', answer, (timeout: Error | null, ack?: Ack) => {
-      if (timeout || !ack || ack.ok || this.#pending !== answer) return;
-      this.#pending = null;
+    if (!answer || this.#attempt || !this.#socket.connected || this.#awaitingSnapshot) return;
+    const attempt = Symbol();
+    this.#attempt = attempt;
+    this.#socket.timeout(ANSWER_ACK_MS).emit('answer', answer, (timeout: Error | null, ack?: Ack) => {
+      if (this.#attempt !== attempt) return;
+      this.#attempt = undefined;
+      if (timeout || !ack) {
+        this.unconfirmed = true;
+        // Socket vẫn báo đang nối nhưng gói tin không tới: nối lại, rồi #onState tự gửi lại.
+        if (this.#socket.connected) this.#socket.disconnect().connect();
+        return;
+      }
+      // Thành công thì server đã gửi trạng thái có `answeredId` ngay trước phản hồi này.
+      if (ack.ok) return;
+      this.#clearAnswer();
       this.notice = ack.error;
     });
   }
@@ -123,10 +173,26 @@ export class PlayerSession {
     }
     this.resuming = false;
     this.view = view;
+    if (this.#joining) {
+      this.#setToken(this.#joining.token);
+      this.#joining = undefined;
+    } else if (this.#recoveringJoin) {
+      this.#setToken(this.#recoveringJoin);
+    }
     if (view.phase === 'ended') this.#setToken(null);
-    if (view.answeredId || view.phase !== 'answering') this.#pending = null;
-    else if (this.#resend) this.#send();
-    this.#resend = false;
+    const resumed = this.#awaitingSnapshot;
+    this.#awaitingSnapshot = false;
+    if (view.answeredId || view.phase !== 'answering' || this.#pending?.questionId !== view.question?.id) {
+      this.#clearAnswer();
+    } else if (resumed) {
+      this.#send();
+    }
+  }
+
+  #clearAnswer(): void {
+    this.#pending = null;
+    this.#attempt = undefined;
+    this.unconfirmed = false;
   }
 
   #onBye(reason: ByeReason): void {
@@ -135,32 +201,60 @@ export class PlayerSession {
       this.replaced = true;
       return;
     }
+    this.#joining = undefined;
     this.#setToken(null);
-    this.#pending = null;
+    this.#clearAnswer();
     this.view = null;
     this.notice = BYE_MESSAGE[reason];
   }
 
   /** Điện thoại vừa mở khóa có thể giữ một kết nối đã chết mà chưa biết. */
   #onVisible(): void {
-    if (document.hidden || this.replaced) return;
+    if (document.hidden || this.replaced || !this.#inRoom) return;
     if (!this.#socket.connected) {
       this.#socket.connect();
       return;
     }
+    const id = this.#socket.id;
     this.#socket.timeout(PROBE_MS).emit('clock', (timeout: Error | null) => {
-      if (timeout) this.#socket.disconnect().connect();
+      if (timeout && this.#inRoom && this.#socket.connected && this.#socket.id === id) {
+        this.#socket.disconnect().connect();
+      }
     });
   }
 
+  /** Đang có chỗ trong một phòng, nên cần giữ kết nối. */
+  get #inRoom(): boolean {
+    return this.#token !== null;
+  }
+
   #setToken(token: string | null): void {
+    const previous = this.#token;
     this.#token = token;
+    this.#recoveringJoin = null;
+    storePendingToken(null);
     try {
       if (token) localStorage.setItem(TOKEN_KEY, token);
-      else localStorage.removeItem(TOKEN_KEY);
+      // Tab có phiên cũ không được xóa token mới mà một tab khác đã lưu.
+      else if (previous && localStorage.getItem(TOKEN_KEY) === previous) localStorage.removeItem(TOKEN_KEY);
     } catch {
-      // Trình duyệt chặn lưu trữ: vẫn chơi được, chỉ không vào lại được sau khi tải lại trang.
+      // Trình duyệt chặn lưu trữ: vẫn chơi được trong tab hiện tại.
     }
+  }
+}
+
+function newToken(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('');
+}
+
+function storePendingToken(token: string | null): void {
+  try {
+    if (token) sessionStorage.setItem(PENDING_TOKEN_KEY, token);
+    else sessionStorage.removeItem(PENDING_TOKEN_KEY);
+  } catch {
+    // Trình duyệt chặn lưu trữ: vẫn chơi được, chỉ không vào lại được sau khi tải lại trang.
   }
 }
 
@@ -169,9 +263,9 @@ function vibrate(pattern: number | number[]): void {
   if (!document.hidden) navigator.vibrate?.(pattern);
 }
 
-function readToken(): string | null {
+function readToken(pending = false): string | null {
   try {
-    return localStorage.getItem(TOKEN_KEY);
+    return pending ? sessionStorage.getItem(PENDING_TOKEN_KEY) : localStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }
