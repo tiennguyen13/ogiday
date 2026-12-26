@@ -9,6 +9,7 @@ import {
   type HostServerEvents,
   type PlayerClientEvents,
   type PlayerServerEvents,
+  ROOM_NOT_FOUND,
 } from '../../shared/game.ts';
 import type { Config } from '../config.ts';
 import { quizProblem } from '../../shared/quiz.ts';
@@ -20,6 +21,7 @@ import { hasHostSession } from '../http/auth.ts';
 import { clientAddress, isKnownHost, isLocalRequest, isSameOrigin } from '../http/guards.ts';
 import { joinUrls } from '../http/network.ts';
 import { RateLimiter } from '../http/rate-limit.ts';
+import { missingImage } from '../media.ts';
 import { answerMessage, hostCommand, joinMessage } from './messages.ts';
 import { monotonicNow, Room } from './room.ts';
 
@@ -233,6 +235,8 @@ export function attachRealtime(
     if (!quiz) throw new GameError('Không tìm thấy bộ câu hỏi này.');
     const problem = quizProblem(quiz);
     if (problem) throw new GameError(problem);
+    const missing = missingImage(config.dataDir, quiz.questions);
+    if (missing !== undefined) throw new GameError(`Ảnh ở câu ${missing} không còn. Hãy chọn lại hoặc bỏ ảnh.`);
     const next: Room = new Room(quiz, {
       settings: lastSettings,
       onTimer: () => {
@@ -407,7 +411,7 @@ export function attachRealtime(
         if (wait > 0) throw new GameError(`Nhập sai quá nhiều lần. Hãy đợi ${wait} giây.`);
         if (!current || current.pin !== pin) {
           wrongPins.hit(socket.handshake.address);
-          throw new GameError('Không tìm thấy phòng với mã PIN này.');
+          throw new GameError(ROOM_NOT_FOUND);
         }
         bind(socket, current, current.join(name, token));
         return { token };
@@ -456,7 +460,7 @@ export function attachRealtime(
     clearHistoryTimers();
   }
 
-  return Object.assign(io, { isGameInUse, drainHistory });
+  return Object.assign(io, { isGameInUse, drainHistory, canCleanImages: () => !room && !historyTimers.size && !stopping });
 }
 
 /** Ngắt kết nối nào gửi dồn dập bất thường. */

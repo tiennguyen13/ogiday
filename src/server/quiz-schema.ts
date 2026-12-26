@@ -17,7 +17,11 @@ const question: z.ZodType<Question> = z
     correctId: z.string().max(64),
     timeLimit: z.number().int().min(TIME_MIN).max(TIME_MAX).nullable(),
     multiplier: z.literal(MULTIPLIERS).default(1),
-    image: z.object({ id: z.string().regex(MEDIA_ID), alt: z.string().max(ALT_MAX) }).nullable(),
+    image: z.object({
+      id: z.string().regex(MEDIA_ID),
+      alt: z.string().max(ALT_MAX),
+      decorative: z.boolean().optional(),
+    }).transform(({ decorative, ...image }) => decorative ? { ...image, decorative } : image).nullable(),
   })
   .refine((q) => new Set(q.options.map((o) => o.id)).size === q.options.length)
   .refine((q) => q.kind === 'choice' || q.options.length === 2);

@@ -440,7 +440,9 @@ export class Game {
           question: publicQuestion,
           answeredId: player?.answer?.optionId ?? null,
           result:
-            this.#phase === 'reveal' && player?.result ? { ...player.result, correctText } : null,
+            this.#phase === 'reveal' && player?.result
+              ? { ...player.result, correctId: question?.correctId ?? '', correctText }
+              : null,
         };
         return [id, view];
       }),

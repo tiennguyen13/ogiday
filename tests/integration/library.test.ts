@@ -190,6 +190,8 @@ describe('ảnh', () => {
     createQuiz(t.db, { title: 'A', questions: [{ ...finished(), image: { id: used, alt: '' } }] });
     const dir = join(t.dataDir, 'uploads');
     for (const id of [used, old]) utimesSync(join(dir, `${id}.webp`), 0, 0);
+    expect(await removeOrphanImages(t.db, t.dataDir, () => false)).toBe(0);
+    expect(existsSync(join(dir, `${old}.webp`))).toBe(true);
     expect(await removeOrphanImages(t.db, t.dataDir)).toBe(1);
     expect(readdirSync(dir).sort()).toEqual([`${used}.webp`, `${fresh}.webp`].sort());
   });

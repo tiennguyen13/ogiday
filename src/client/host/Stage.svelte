@@ -140,7 +140,7 @@
         </IconButton>
       {/if}
       <span>PIN <strong>{state.pin}</strong></span>
-      {#if game.phase !== 'lobby'}<span>Câu {game.questionNumber}/{game.questionCount}</span>{/if}
+      {#if game.phase !== 'lobby' && !game.question}<span>Câu {game.questionNumber}/{game.questionCount}</span>{/if}
       {#if !room.online}<span class="error" role="alert">Mất kết nối, đang nối lại…</span>{/if}
       {#if room.error}<span class="error" role="alert">{room.error}</span>{/if}
       {#if state.unsavedRounds > 0}
@@ -168,7 +168,7 @@
         >
           {game.locked ? 'Đang khóa phòng' : 'Khóa phòng'}
         </Button>
-        <Button variant="plain" onclick={() => {
+        <Button variant="plain" class="end-action" onclick={() => {
           endRoomId = state.roomId;
           endDialog.open();
         }}>Kết thúc trận</Button>
@@ -216,7 +216,6 @@
     position: sticky;
     inset-block-end: 0;
     z-index: 1;
-    view-transition-name: controls;
 
     /* Màn hình rất thấp hoặc đang zoom lớn: không dính đáy, để khỏi che câu hỏi. */
     @media (height < 30rem) {
@@ -237,6 +236,11 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
+  }
+  .actions :global(.end-action:not(:hover, :focus-visible, :active)) {
+    border-color: transparent;
+    background: transparent;
+    color: var(--ink-soft);
   }
   .error {
     color: var(--wrong);

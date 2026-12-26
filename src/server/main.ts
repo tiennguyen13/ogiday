@@ -28,6 +28,10 @@ const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' 
 
 // serve() trả về http.Server vì không cấu hình HTTP/2.
 const io = attachRealtime(server as Server, { config, db });
+const imageCleanup = setInterval(() => {
+  if (!io.canCleanImages()) return;
+  void removeOrphanImages(db, config.dataDir, io.canCleanImages).catch(console.error);
+}, 12 * 60 * 60 * 1000).unref();
 
 // Cổng thứ hai chuyển kết nối vào cùng HTTP server; `clientAddress` phân biệt theo cổng.
 const admin =
@@ -56,6 +60,7 @@ const CLOSE_GRACE_MS = 5000;
 let stopping: Promise<void> | undefined;
 const shutdown = () => (stopping ??= stop());
 async function stop(): Promise<void> {
+  clearInterval(imageCleanup);
   // Bắt đầu lưu nốt lịch sử trước, để từ đây realtime giữ hàng chờ tới khi ghi xong hoặc hết hạn.
   const draining = io.drainHistory();
   // Ngừng nhận kết nối mới ngay. Node đóng luôn các kết nối keep-alive đang rảnh, còn request

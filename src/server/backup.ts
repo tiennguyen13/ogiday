@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access, chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { access, chmod, copyFile, link, lstat, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
@@ -25,7 +25,7 @@ export function backupName(date = new Date()): string {
 
 /**
  * Sao lưu vào một thư mục mới. Chạy được khi server đang mở: SQLite tự chụp một bản nhất quán.
- * Chép database trước, vì ảnh chỉ được thêm lúc server chạy, nên mọi ảnh nó nhắc tới đều có.
+ * Chỉ chép ảnh được SQLite snapshot tham chiếu. Báo lỗi nếu ảnh biến mất giữa lúc sao lưu.
  */
 export async function backup(dataDir: string, parent: string, name = backupName()): Promise<string> {
   const source = join(dataDir, DB_FILE);
@@ -43,16 +43,26 @@ export async function backup(dataDir: string, parent: string, name = backupName(
       db.close();
     }
     const copy = new Database(join(target, DB_FILE));
+    let images: Map<string, string>;
     try {
       // Một file duy nhất, và không mang theo phiên đăng nhập đang mở.
       copy.pragma('journal_mode = DELETE');
       copy.exec('DELETE FROM host_sessions');
+      images = referencedImages(copy);
     } finally {
       copy.close();
     }
     await chmod(join(target, DB_FILE), 0o600);
-    if (await exists(uploadsDir(dataDir))) {
-      await cp(uploadsDir(dataDir), uploadsDir(target), { recursive: true });
+    if (images.size) await mkdir(uploadsDir(target));
+    for (const [image, record] of images) {
+      const path = join(uploadsDir(dataDir), image);
+      try {
+        const info = await lstat(path);
+        if (!info.isFile() || !info.size) throw new Error('Ảnh không phải file hoặc rỗng');
+        await copyFile(path, join(uploadsDir(target), image));
+      } catch (error) {
+        throw new BackupError(`Không sao lưu được ảnh ${image} của ${record}.`, { cause: error });
+      }
     }
   } catch (error) {
     // Không để lại bản dở dang trông như bản tốt.

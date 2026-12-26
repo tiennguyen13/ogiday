@@ -109,6 +109,7 @@ export class PlayerSession {
         return ack.error;
       }
       this.#setToken(joining.token);
+      updatePinInUrl(joining.pin);
       return '';
     } catch {
       if (this.#joining !== joining) return '';
@@ -139,6 +140,7 @@ export class PlayerSession {
   }
 
   leaveEnded(): void {
+    updatePinInUrl(null);
     this.view = null;
     this.notice = '';
   }
@@ -175,11 +177,16 @@ export class PlayerSession {
     this.view = view;
     if (this.#joining) {
       this.#setToken(this.#joining.token);
+      updatePinInUrl(this.#joining.pin);
       this.#joining = undefined;
     } else if (this.#recoveringJoin) {
       this.#setToken(this.#recoveringJoin);
     }
-    if (view.phase === 'ended') this.#setToken(null);
+    if (view.phase === 'ended') {
+      this.#setToken(null);
+      // Phòng đã đóng: tải lại trang không được điền sẵn PIN của nó.
+      updatePinInUrl(null);
+    }
     const resumed = this.#awaitingSnapshot;
     this.#awaitingSnapshot = false;
     if (view.answeredId || view.phase !== 'answering' || this.#pending?.questionId !== view.question?.id) {
@@ -204,6 +211,8 @@ export class PlayerSession {
     this.#joining = undefined;
     this.#setToken(null);
     this.#clearAnswer();
+    // Như khi trận kết thúc. Bị mời ra thì phòng vẫn còn, nên giữ PIN để xin vào lại.
+    if (reason === 'expired') updatePinInUrl(null);
     this.view = null;
     this.notice = BYE_MESSAGE[reason];
   }
@@ -241,6 +250,15 @@ export class PlayerSession {
       // Trình duyệt chặn lưu trữ: vẫn chơi được trong tab hiện tại.
     }
   }
+}
+
+function updatePinInUrl(pin: string | null): void {
+  // Chỉ đồng bộ URL sau khi server nhận vào phòng, hoặc khi người chơi chọn phòng khác.
+  const url = new URL(location.href);
+  if (url.searchParams.get('pin') === pin) return;
+  if (pin === null) url.searchParams.delete('pin');
+  else url.searchParams.set('pin', pin);
+  history.replaceState(history.state, '', url);
 }
 
 function newToken(): string {

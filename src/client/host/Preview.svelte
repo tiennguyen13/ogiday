@@ -47,7 +47,7 @@
       <Multiplier value={question.multiplier} />
       <p class="text">{question.text}</p>
       {#if question.image}
-        <img src="/media/{question.image.id}.webp" alt={question.image.alt} />
+        <img src="/media/{question.image.id}.webp" alt={question.image.decorative ? '' : question.image.alt} />
       {/if}
       <!-- inert: chỉ để xem, không bấm hay focus được. -->
       <div class="answers" inert>

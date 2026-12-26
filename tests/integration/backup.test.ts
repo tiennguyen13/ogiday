@@ -47,10 +47,12 @@ const titles = () => {
 
 it('sao lưu khi server đang mở, rồi khôi phục và giữ lại dữ liệu trước đó', async () => {
   const { db, quiz } = seed();
+  writeFileSync(join(dataDir, 'uploads', SECOND_IMAGE), webp);
   const saved = await backup(dataDir, backups);
   // Dữ liệu còn nằm trong file -wal vẫn phải có trong bản sao lưu.
   expect(readdirSync(saved).sort()).toEqual(['quiz.sqlite', 'uploads']);
   expect(readFileSync(join(saved, 'uploads', IMAGE))).toEqual(webp);
+  expect(readdirSync(join(saved, 'uploads'))).toEqual([IMAGE]);
   deleteQuiz(db, quiz.id);
   createQuiz(db, { title: 'Sửa sau', questions: [] });
   db.close();

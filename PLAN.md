@@ -37,8 +37,8 @@ Máy host ── http://localhost:3000/host ──┐
 |---|---|---|
 | Node | 24 LTS | Máy đã có 24.23.0: `nvm use 24` |
 | TypeScript | **6.0.3** | Không dùng 7.0.2: `svelte-check` yêu cầu 6.x hoặc từ 7.1 |
-| Svelte / Vite | 5.61 / 8.4 | |
-| Hono / node-server | 5.0 / 2.1 | |
+| Svelte / Vite | 5.63 / 8.4 | |
+| Hono / node-server | 5.0 / 2.2 | |
 | Socket.IO | 4.8 | Cả server và client |
 | better-sqlite3 / Drizzle | 13.2 / 0.45 | |
 | Zod | 4.6 | Schema dùng chung hai phía |
@@ -110,7 +110,7 @@ Khi kết nối lại, client nhận một snapshot đầy đủ thay vì phát 
 
 - `quizzes`: câu hỏi và đáp án nằm trong một cột JSON, vì luôn đọc và lưu nguyên bộ; có `revision` để hai tab không ghi đè nhau
 - `games`, `game_players`, `game_answers`: ghi sau mỗi câu
-- Ảnh là file WebP trong `data/uploads`; ảnh không còn dùng được dọn khi khởi động
+- Ảnh là file WebP trong `data/uploads`; ảnh không còn dùng và cũ hơn 24 giờ được dọn lúc khởi động và mỗi 12 giờ nếu không có trận đang mở hoặc đang lưu.
 - `host_credentials`, `host_sessions`
 
 Mỗi trận lưu một bản sao của quiz, nên sửa quiz sau đó không làm sai lịch sử.
@@ -141,6 +141,7 @@ Bốn màu đáp án chỉ đạt 1.4-2.4:1 so với nền giấy, vì vậy ô 
 - Font tự host, có đủ dấu tiếng Việt: **Bricolage Grotesque** cho tiêu đề, **Be Vietnam Pro** cho nội dung.
 - Cỡ chữ co giãn bằng `clamp()` và container query. Cỡ lớn nhất không quá 2,5 lần cỡ nhỏ nhất để vẫn zoom được.
 - Điện thoại: đáp án chiếm phần lớn màn hình, nằm trong tầm ngón cái, chừa safe area.
+- Laptop và máy tính bảng ngang (khung người chơi rộng hơn 48rem, đo bằng container query): đáp án xếp 2×2 như màn chiếu, câu có ảnh thì ảnh trái và đáp án phải. Phím 1–4 chọn đáp án, khai báo bằng `aria-keyshortcuts`; nhãn phím chỉ hiện khi có chuột (`hover: hover` và `pointer: fine`). Màn chỉ có chữ vẫn giữ cột hẹp cho dễ đọc. Cỡ chữ, ô đáp án và ngưỡng thu nhỏ chữ dài lấy đúng theo màn chiếu, nên hai bên trông như nhau.
 - Máy chiếu: ưu tiên đọc được từ cuối phòng, có chế độ toàn màn hình.
 
 ### Màn hình
@@ -161,13 +162,14 @@ Mỗi màn hình có đủ trạng thái loading, lỗi, trống và mất kết
 
 | Khoảnh khắc | Kỹ thuật |
 |---|---|
-| Đổi màn hình trên host | View Transitions |
-| Bảng xếp hạng đổi chỗ | Di chuyển node DOM sẵn có + View Transitions |
+| Đổi màn hình trên host | Cập nhật DOM trực tiếp để giữ hộp thoại ở trên |
+| Bảng xếp hạng đổi chỗ | Di chuyển các hàng bằng Svelte FLIP |
 | Chạm đáp án | Nút lún xuống ngay, không chờ server |
 | Đồng hồ | Animation `transform`, đồng bộ theo giờ server |
 | Podium | Canvas cho pháo giấy |
 
 - Không chạy View Transition cấp trang khi ô đáp án xuất hiện trên điện thoại, vì nó **chặn thao tác chạm** trong lúc chạy.
+- Thay vào đó, màn trả lời của người chơi trên laptop dùng animation CSS thường (câu hỏi hiện dần, đáp án trồi lên lần lượt, dưới 0,4 giây), vẫn bấm được ngay. Tắt khi bật giảm chuyển động. Điện thoại không có animation này: khi bật cho cả điện thoại, test nhiều điện thoại trên Firefox hỏng thường xuyên (tắt đi thì đạt 4/4).
 - Với `prefers-reduced-motion`, bỏ di chuyển và pháo giấy, giữ đổi màu.
 - Không nháy quá 3 lần/giây. Âm thanh có nút tắt.
 
@@ -320,6 +322,7 @@ Không ai mất điểm hay đáp án sau khi rớt mạng; lịch sử khớp �
 - Firefox: 13/14 test đạt ở lần chạy đầu. Test chơi trận lỗi chập chờn khoảng 1/5 lần: điện thoại hiện "Đã chốt" ngay, nhưng server nhận đáp án trễ 0,7-8 giây, nên màn host chưa kịp hiện "1/3". Đã loại trừ: trang bị hãm timer, axe mở trang phụ, chu kỳ ping. Chưa rõ do app hay do Firefox khi Playwright điều khiển. Cần thử bằng Firefox thật trên Android.
 - Sau review 2026-12-24: hai lượt chạy Firefox được 14/14 và 13/14. Lần lỗi là test đổi hạng: bảng xếp hạng không đổi sau khi ba điện thoại chọn đáp án, khớp với hiện tượng đáp án tới trễ ở trên. Lỗi không còn kéo các test sau lỗi theo.
 - Nguyên nhân thật (2026-12-25, sửa lại kết luận "Firefox tự treo" trước đó): chính server bị đứng. Trên máy phát triển, mỗi lần đóng một kết nối tới IP LAN, lệnh `close()` chặn luồng chính đúng 1 giây (đo bằng `sample` của macOS; CPU gần như không chạy). Kết nối qua localhost và client Node không bị. Máy có CrowdStrike Falcon (bộ lọc mạng) và tường lửa macOS ở chế độ stealth; chưa tách được do cái nào vì không tắt chúng. Có lần server đứng liền 5,9 giây, lâu hơn `pingInterval + pingTimeout`, nên timer ping chạy trước khi kịp đọc các gói pong đang chờ, và cả ba điện thoại cùng bị `ping timeout` trong một mili giây. Firefox lộ ra nhiều hơn vì đóng và mở kết nối nhiều hơn trong lúc chạy axe. **Nếu máy host thật có phần mềm tương tự, mỗi điện thoại rớt mạng sẽ làm cả phòng đứng 1 giây.** Cần thử trên máy host không có bộ lọc mạng, và trên máy công ty trước khi dùng thật.
+- Riêng test đổi hạng (2026-12-25): còn một nguyên nhân khác nằm trong chính test. Mũi tên ▲ chỉ hiện nếu điểm câu 2 của Minh cao hơn điểm câu 1 của Lan, mà cả hai đều bấm ngay khi nút hiện ra, nên kết quả tùy vài mili giây. Câu 2 giờ nhân đôi điểm, nên test đạt 4/4 trên cả ba trình duyệt.
 
 ## 8. Rủi ro
 
