@@ -11,7 +11,7 @@ export type Multiplier = (typeof MULTIPLIERS)[number];
 export type QuestionKind = 'choice' | 'boolean';
 export type Option = { id: string; text: string };
 /** Ảnh nằm ở `/media/<id>.webp`. */
-export type QuestionImage = { id: string; alt: string };
+export type QuestionImage = { id: string; alt: string; decorative?: boolean };
 
 export type Question = {
   id: string;
@@ -135,7 +135,7 @@ export type PlayerView = Common & {
   question: PublicQuestion | null;
   answeredId: string | null;
   /** Chỉ có trong `reveal`. */
-  result: { correct: boolean; points: number; correctText: string } | null;
+  result: { correct: boolean; points: number; correctId: string; correctText: string } | null;
 };
 
 /** Thông tin phòng mà engine không biết. */

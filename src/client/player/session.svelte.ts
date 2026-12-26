@@ -109,6 +109,7 @@ export class PlayerSession {
         return ack.error;
       }
       this.#setToken(joining.token);
+      updatePinInUrl(joining.pin);
       return '';
     } catch {
       if (this.#joining !== joining) return '';
@@ -139,6 +140,7 @@ export class PlayerSession {
   }
 
   leaveEnded(): void {
+    updatePinInUrl(null);
     this.view = null;
     this.notice = '';
   }
@@ -175,6 +177,7 @@ export class PlayerSession {
     this.view = view;
     if (this.#joining) {
       this.#setToken(this.#joining.token);
+      updatePinInUrl(this.#joining.pin);
       this.#joining = undefined;
     } else if (this.#recoveringJoin) {
       this.#setToken(this.#recoveringJoin);
@@ -241,6 +244,15 @@ export class PlayerSession {
       // Trình duyệt chặn lưu trữ: vẫn chơi được trong tab hiện tại.
     }
   }
+}
+
+function updatePinInUrl(pin: string | null): void {
+  // Chỉ đồng bộ URL sau khi server nhận vào phòng, hoặc khi người chơi chọn phòng khác.
+  const url = new URL(location.href);
+  if (url.searchParams.get('pin') === pin) return;
+  if (pin === null) url.searchParams.delete('pin');
+  else url.searchParams.set('pin', pin);
+  history.replaceState(history.state, '', url);
 }
 
 function newToken(): string {

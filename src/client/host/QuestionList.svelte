@@ -100,8 +100,8 @@
 <p class="sr-only" role="status">{message}</p>
 <ol bind:this={list}>
   {#each questions as question, i (question.id)}
-    {@const problems = questionProblems(question)}
-    {@const name = question.text.trim() || 'Câu chưa có nội dung'}
+    {const problems = $derived(questionProblems(question))}
+    {const name = $derived(question.text.trim() || 'Câu chưa có nội dung')}
     <li
       animate:flip={{ duration: prefersReducedMotion.current ? 0 : 180 }}
       class={{

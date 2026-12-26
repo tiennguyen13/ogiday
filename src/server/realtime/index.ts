@@ -20,6 +20,7 @@ import { hasHostSession } from '../http/auth.ts';
 import { clientAddress, isKnownHost, isLocalRequest, isSameOrigin } from '../http/guards.ts';
 import { joinUrls } from '../http/network.ts';
 import { RateLimiter } from '../http/rate-limit.ts';
+import { missingImage } from '../media.ts';
 import { answerMessage, hostCommand, joinMessage } from './messages.ts';
 import { monotonicNow, Room } from './room.ts';
 
@@ -233,6 +234,8 @@ export function attachRealtime(
     if (!quiz) throw new GameError('Không tìm thấy bộ câu hỏi này.');
     const problem = quizProblem(quiz);
     if (problem) throw new GameError(problem);
+    const missing = missingImage(config.dataDir, quiz.questions);
+    if (missing !== undefined) throw new GameError(`Ảnh ở câu ${missing} không còn. Hãy chọn lại hoặc bỏ ảnh.`);
     const next: Room = new Room(quiz, {
       settings: lastSettings,
       onTimer: () => {
@@ -456,7 +459,7 @@ export function attachRealtime(
     clearHistoryTimers();
   }
 
-  return Object.assign(io, { isGameInUse, drainHistory });
+  return Object.assign(io, { isGameInUse, drainHistory, canCleanImages: () => !room && !historyTimers.size && !stopping });
 }
 
 /** Ngắt kết nối nào gửi dồn dập bất thường. */

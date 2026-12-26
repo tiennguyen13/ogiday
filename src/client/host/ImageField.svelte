@@ -27,25 +27,34 @@
 
 <div class="image">
   {#if image}
-    {@const current = image}
-    <img src="/media/{image.id}.webp" alt={image.alt || 'Ảnh của câu hỏi, chưa có mô tả'} />
+    {const current = $derived(image)}
+    <img src="/media/{image.id}.webp" alt={image.decorative ? '' : image.alt || 'Ảnh của câu hỏi, chưa có mô tả'} />
     <div class="side">
-      <Field
-        label="Mô tả ảnh"
-        hint="Cho người không nhìn thấy ảnh. Đừng để lộ đáp án."
-        error=""
-      >
-        {#snippet children({ id, describedBy })}
-          <input
-            {id}
-            name="alt"
-            bind:value={current.alt}
-            maxlength={ALT_MAX}
-            aria-describedby={describedBy}
-            autocomplete="off"
-          />
-        {/snippet}
-      </Field>
+      <label class="decorative">
+        <input type="checkbox" checked={current.decorative ?? false} onchange={(event) => {
+          image = { id: current.id, alt: current.alt, ...(event.currentTarget.checked && { decorative: true }) };
+        }} />
+        Ảnh chỉ để trang trí
+      </label>
+      {#if !current.decorative}
+        <Field
+          label="Mô tả ảnh"
+          hint="Cho người không nhìn thấy ảnh. Đừng để lộ đáp án."
+          error={current.alt.trim() ? '' : 'Hãy mô tả ảnh trước khi mở phòng.'}
+        >
+          {#snippet children({ id, describedBy, invalid })}
+            <input
+              {id}
+              name="alt"
+              bind:value={current.alt}
+              maxlength={ALT_MAX}
+              aria-describedby={describedBy}
+              aria-invalid={invalid}
+              autocomplete="off"
+            />
+          {/snippet}
+        </Field>
+      {/if}
       <Button variant="plain" onclick={() => (image = null)}>Bỏ ảnh</Button>
     </div>
   {:else}
@@ -84,10 +93,16 @@
     display: grid;
     align-content: start;
     justify-items: start;
+    gap: var(--space-2);
 
     & > :global(.field) {
       inline-size: 100%;
     }
+  }
+  .decorative {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
   }
   p:empty {
     display: none;

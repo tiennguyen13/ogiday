@@ -76,7 +76,7 @@ test('một host và ba điện thoại chơi hết trận', async ({ page: host
 
   await expect(heading(lan)).toHaveText('Trúng phóc!');
   await expect(heading(minh)).toHaveText('Trật lất!');
-  await expect(minh.getByText('Sao Thủy')).toBeVisible();
+  await expect(minh.getByText('Đáp án đúng:', { exact: false })).toContainText('Sao Thủy');
   await expect(host.getByText('✓ Đúng')).toBeVisible();
   await expectAccessible(host);
   await expectAccessible(lan);
@@ -128,14 +128,22 @@ test('một host và ba điện thoại chơi hết trận', async ({ page: host
 
 test('tự chuyển câu theo cài đặt, tạm dừng và chạy tiếp', async ({ page: host, newPhone }) => {
   test.setTimeout(60_000);
+  await host.addInitScript(() => {
+    const start = document.startViewTransition?.bind(document);
+    if (!start) return;
+    document.startViewTransition = (update) => {
+      document.documentElement.dataset.pageTransition = 'true';
+      return start(update);
+    };
+  });
   await host.setViewportSize({ width: 1280, height: 720 });
   const { url } = await openRoom(host);
   const an = await joinAs(newPhone, url, 'An');
   await configure(host, async (dialog) => {
     await dialog.getByLabel('Thời gian trả lời').selectOption({ label: '60 giây' });
     await dialog.getByLabel('Tự chuyển câu').check();
-    await dialog.getByRole('group', { name: 'Hiện đáp án trong' }).getByLabel('3 giây').check();
-    await dialog.getByRole('group', { name: 'Hiện bảng xếp hạng' }).getByLabel('3 giây').check();
+    await dialog.getByRole('group', { name: 'Hiện đáp án trong' }).getByLabel('3 giây').press('Space');
+    await dialog.getByRole('group', { name: 'Hiện bảng xếp hạng' }).getByLabel('3 giây').press('Space');
     await expectAccessible(host);
     await shot(host, 'host-settings');
   });
@@ -150,9 +158,27 @@ test('tự chuyển câu theo cài đặt, tạm dừng và chạy tiếp', asyn
   await host.getByRole('button', { name: 'Bắt đầu' }).click();
   await expect(host.getByRole('timer')).toBeVisible();
   await expect(an.getByRole('timer')).toBeVisible();
-  await shot(host, 'host-intro');
+  const titleY = () => host.locator('main h1').evaluate((title) => title.getBoundingClientRect().top);
+  const introY = await titleY();
+  const end = host.getByRole('dialog', { name: 'Kết thúc trận?' });
+  const keepPlaying = end.getByRole('button', { name: 'Chơi tiếp' });
+  const openEnd = () => host.getByRole('contentinfo').getByRole('button', { name: 'Kết thúc trận' }).click();
+  await openEnd();
+  await expect(keepPlaying).toBeFocused();
+  await expect(host.locator('footer')).toContainText('Bỏ qua đếm ngược');
+  await expect(host.locator('main')).toContainText('đã chốt', { timeout: 8000 });
+  expect(await titleY()).toBeCloseTo(introY, 0);
+  await expect(keepPlaying).toBeFocused();
+  expect(await keepPlaying.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    return button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+  })).toBe(true);
+  await expect(host.locator('html[data-page-transition]')).toHaveCount(0);
+  await keepPlaying.click();
+  await expect(end).toBeHidden();
   await an.getByRole('button', { name: 'Sao Thủy' }).tap();
   await expect(an.getByText('Chờ câu tiếp theo…')).toBeVisible();
+  await expect.poll(titleY).toBeCloseTo(introY, 0);
 
   await host.getByRole('button', { name: 'Tạm dừng' }).press('Enter');
   await expect(host.getByRole('button', { name: 'Tiếp tục tự chuyển' })).toBeFocused();
@@ -162,10 +188,16 @@ test('tự chuyển câu theo cài đặt, tạm dừng và chạy tiếp', asyn
   await expect(host.getByRole('button', { name: 'Tạm dừng' })).toBeVisible();
   await shot(host, 'host-auto');
 
-  // Từ đây không ai bấm gì.
-  await expect(heading(host)).toHaveText('Bảng xếp hạng');
-  await expect(heading(host)).toHaveText('Bạch tuộc có ba trái tim.');
-  await expect(an.getByRole('button', { name: 'Đúng' })).toBeVisible();
+  // Trận vẫn tự chuyển bên dưới, nhưng không chụp snapshot khi hộp thoại đang mở.
+  await openEnd();
+  await expect(keepPlaying).toBeFocused();
+  await expect(host.locator('main h1')).toHaveText('Bảng xếp hạng');
+  await expect(host.locator('main h1')).toHaveText('Bạch tuộc có ba trái tim.');
+  await expect(an.getByRole('button', { name: 'Đúng' })).toBeVisible({ timeout: 8000 });
+  await expect(keepPlaying).toBeFocused();
+  await expect(host.locator('html[data-page-transition]')).toHaveCount(0);
+  await keepPlaying.click();
+  await expect(end).toBeHidden();
 
   await host.getByRole('button', { name: 'Kết thúc trận' }).click();
   await host.getByRole('dialog').getByRole('button', { name: 'Kết thúc trận' }).click();
@@ -191,6 +223,11 @@ test('mời ra, khóa phòng, sai PIN và kết thúc sớm', async ({ page: hos
   await join.tap();
   await expect(an.getByText('Phòng đã khóa')).toBeVisible();
 
+  await expect(an.getByRole('button', { name: 'Đổi mã PIN' })).toBeVisible();
+  await expect(an.getByLabel('Mã PIN')).toBeHidden();
+  await shot(an, 'player-qr');
+  await an.getByRole('button', { name: 'Đổi mã PIN' }).tap();
+  await expect(an.getByLabel('Mã PIN')).toBeFocused();
   await an.getByLabel('Mã PIN').fill('12');
   await join.tap();
   await expect(an.getByText('Mã PIN gồm 6 chữ số.')).toBeVisible();
@@ -206,6 +243,59 @@ test('mời ra, khóa phòng, sai PIN và kết thúc sớm', async ({ page: hos
   await host.getByRole('button', { name: 'Kết thúc trận' }).click();
   await dialog.getByRole('button', { name: 'Kết thúc trận' }).click();
   await expect(heading(host)).toHaveText('Bộ câu hỏi');
+});
+
+test('laptop xếp đáp án như màn chiếu và chọn được bằng phím số', async ({
+  page: host,
+  newPhone,
+  browserName,
+}) => {
+  const { url } = await openRoom(host);
+  const laptop = await newPhone({ desktop: true });
+  watchProblems(laptop, problems);
+  await laptop.goto(url);
+  await laptop.getByLabel('Tên của bạn').fill('An');
+  await laptop.getByRole('button', { name: 'Vào chơi' }).click();
+  await expect(heading(laptop)).toHaveText('Vào phòng rồi!');
+  // Một điện thoại chưa trả lời, để câu hỏi còn mở sau khi laptop chốt.
+  const phone = await joinAs(newPhone, url, 'Bình');
+  await host.getByRole('button', { name: 'Bắt đầu' }).click();
+
+  const kim = laptop.getByRole('button', { name: 'Sao Kim' });
+  const thuy = laptop.getByRole('button', { name: 'Sao Thủy' });
+  await expect(kim).toBeVisible();
+  const [first, second] = [await kim.boundingBox(), await thuy.boundingBox()];
+  if (!first || !second) throw new Error('Thiếu ô đáp án');
+  // Hai đáp án đầu nằm cùng một hàng, như trên màn chiếu.
+  expect(Math.abs(first.y - second.y)).toBeLessThan(2);
+  expect(second.x).toBeGreaterThan(first.x + first.width / 2);
+  await expect(thuy).toHaveAttribute('aria-keyshortcuts', '2');
+  await expect(laptop.locator('kbd').first()).toBeVisible();
+  // Firefox không giả lập được điện thoại thật nên vẫn báo có chuột.
+  if (browserName !== 'firefox') await expect(phone.getByRole('button', { name: 'Sao Kim' }).locator('kbd')).toBeHidden();
+  await expectAccessible(laptop);
+  await shot(laptop, 'player-desktop');
+
+  await laptop.keyboard.press('2');
+  await expect(thuy).toHaveAttribute('aria-pressed', 'true');
+  await expect(laptop.getByText('Đã chốt! Chờ mọi người…')).toBeVisible();
+  await expect(kim).toBeDisabled();
+  // Đã chốt thì phím khác không đổi được đáp án.
+  await laptop.keyboard.press('1');
+  await expect(thuy).toHaveAttribute('aria-pressed', 'true');
+  await expect(kim).toHaveAttribute('aria-pressed', 'false');
+  await expect(host.getByText('1/2')).toBeVisible();
+
+  // Công bố: laptop xem lại cả câu như màn chiếu, kèm kết quả của riêng mình.
+  await phone.getByRole('button', { name: 'Sao Kim' }).tap();
+  await expect(heading(laptop)).toHaveText('Trúng phóc!');
+  const answers = laptop.getByRole('list', { name: 'Đáp án' });
+  await expect(answers.getByRole('listitem').filter({ hasText: 'Sao Thủy' })).toContainText('✓ Đúng');
+  await expect(answers.getByRole('listitem')).toHaveCount(4);
+  await expectAccessible(laptop);
+  // Điện thoại vẫn chỉ có thẻ kết quả gọn.
+  await expect(heading(phone)).toHaveText('Trật lất!');
+  await expect(phone.getByRole('list', { name: 'Đáp án' })).toBeHidden();
 });
 
 test('mất mạng lúc chọn đáp án thì tự gửi khi có mạng lại', async ({ page: host, newPhone }) => {
@@ -250,12 +340,16 @@ test('tab nhập sai PIN không làm mất chỗ của tab đang chơi', async (
   const { pin, url } = await openRoom(host);
   const playing = await newPhone({ desktop: true });
   const other = await playing.context().newPage();
-  await Promise.all([playing.goto(url), other.goto(url)]);
+  const staleLink = new URL(url);
+  const wrongPin = pin === '000000' ? '000001' : '000000';
+  staleLink.searchParams.set('pin', wrongPin);
+  await Promise.all([playing.goto(url), other.goto(staleLink.href)]);
   await playing.getByLabel('Tên của bạn').fill('An');
   await playing.getByRole('button', { name: 'Vào chơi' }).click();
   await expect(heading(playing)).toHaveText('Vào phòng rồi!');
 
-  await other.getByLabel('Mã PIN').fill(pin === '000000' ? '000001' : '000000');
+  await other.getByRole('button', { name: 'Đổi mã PIN' }).click();
+  await expect(other.getByLabel('Mã PIN')).toHaveValue(wrongPin);
   await other.getByLabel('Tên của bạn').fill('Bình');
   await other.getByRole('button', { name: 'Vào chơi' }).click();
   await expect(other.getByText('Không tìm thấy phòng với mã PIN này.')).toBeVisible();
@@ -263,6 +357,13 @@ test('tab nhập sai PIN không làm mất chỗ của tab đang chơi', async (
   await expect(heading(playing)).toHaveText('Vào phòng rồi!');
   await expect(host.getByRole('heading', { name: '1 người đã vào' })).toBeVisible();
   await expect(host.getByText('An', { exact: true })).toBeVisible();
+
+  await other.getByLabel('Mã PIN').fill(pin);
+  await other.getByRole('button', { name: 'Vào chơi' }).click();
+  await expect(heading(other)).toHaveText('Vào phòng rồi!');
+  await host.getByRole('button', { name: 'Mời Bình ra' }).click();
+  await expect(other.getByText('Chủ phòng đã mời bạn ra.')).toBeVisible();
+  await expect(other.locator('.room-pin strong')).toHaveText(pin);
 });
 
 test('server nhận lệnh vào phòng nhưng phản hồi bị mất: tải lại trang vẫn giữ đúng chỗ', async ({

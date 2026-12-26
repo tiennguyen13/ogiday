@@ -39,6 +39,8 @@ Trong Excel, hãy lưu với loại **CSV UTF-8** để không lỗi tiếng Vi�
 
 ## Dữ liệu
 
+Ảnh có nội dung cần mô tả để người dùng trình đọc màn hình vẫn chơi được. Nếu ảnh chỉ để minh họa và không cần thiết để trả lời, chọn **Ảnh chỉ để trang trí** trong trình soạn.
+
 Mọi thứ nằm trong thư mục `data/`: `quiz.sqlite` và ảnh trong `uploads/`.
 
 ```sh
@@ -46,7 +48,7 @@ pnpm backup                                # tạo backups/2026-12-31-094500, ch
 pnpm restore backups/2026-12-31-094500     # phải tắt server trước
 ```
 
-- `restore` nâng cấp bản sao lưu trong thư mục tạm, kiểm tra dữ liệu câu hỏi và giải mã các ảnh WebP được tham chiếu, rồi sao lưu dữ liệu hiện tại trước khi thay. Nếu một ID ảnh trên máy đích có nội dung khác, lệnh dừng để giữ nguyên ảnh hiện có.
+- `backup` chỉ chép ảnh mà bộ câu hỏi hoặc lịch sử tham chiếu. `restore` nâng cấp bản sao lưu trong thư mục tạm, kiểm tra dữ liệu câu hỏi và giải mã các ảnh WebP được tham chiếu, rồi sao lưu dữ liệu hiện tại trước khi thay. Nếu một ID ảnh trên máy đích có nội dung khác, lệnh dừng để giữ nguyên ảnh hiện có.
 - Muốn chuyển sang máy khác thì chép thư mục sao lưu sang rồi chạy `pnpm restore`.
 - Bản sao lưu có câu hỏi, tên người chơi và mật khẩu đã băm. Đừng để ở nơi công khai.
 - Muốn lưu ra ổ khác: `pnpm backup /Volumes/USB`.
