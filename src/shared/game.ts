@@ -2,6 +2,8 @@
 
 export const NAME_MAX = 20;
 export const PIN_LENGTH = 6;
+/** Lỗi khi PIN không khớp phòng nào. Người chơi so khớp để mở lại ô nhập PIN. */
+export const ROOM_NOT_FOUND = 'Không tìm thấy phòng với mã PIN này.';
 export const MAX_PLAYERS = 200;
 
 /** Hệ số nhân điểm của một câu. */

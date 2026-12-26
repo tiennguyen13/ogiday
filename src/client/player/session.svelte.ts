@@ -182,7 +182,11 @@ export class PlayerSession {
     } else if (this.#recoveringJoin) {
       this.#setToken(this.#recoveringJoin);
     }
-    if (view.phase === 'ended') this.#setToken(null);
+    if (view.phase === 'ended') {
+      this.#setToken(null);
+      // Phòng đã đóng: tải lại trang không được điền sẵn PIN của nó.
+      updatePinInUrl(null);
+    }
     const resumed = this.#awaitingSnapshot;
     this.#awaitingSnapshot = false;
     if (view.answeredId || view.phase !== 'answering' || this.#pending?.questionId !== view.question?.id) {
@@ -207,6 +211,8 @@ export class PlayerSession {
     this.#joining = undefined;
     this.#setToken(null);
     this.#clearAnswer();
+    // Như khi trận kết thúc. Bị mời ra thì phòng vẫn còn, nên giữ PIN để xin vào lại.
+    if (reason === 'expired') updatePinInUrl(null);
     this.view = null;
     this.notice = BYE_MESSAGE[reason];
   }

@@ -9,6 +9,7 @@ import {
   type HostServerEvents,
   type PlayerClientEvents,
   type PlayerServerEvents,
+  ROOM_NOT_FOUND,
 } from '../../shared/game.ts';
 import type { Config } from '../config.ts';
 import { quizProblem } from '../../shared/quiz.ts';
@@ -410,7 +411,7 @@ export function attachRealtime(
         if (wait > 0) throw new GameError(`Nhập sai quá nhiều lần. Hãy đợi ${wait} giây.`);
         if (!current || current.pin !== pin) {
           wrongPins.hit(socket.handshake.address);
-          throw new GameError('Không tìm thấy phòng với mã PIN này.');
+          throw new GameError(ROOM_NOT_FOUND);
         }
         bind(socket, current, current.join(name, token));
         return { token };

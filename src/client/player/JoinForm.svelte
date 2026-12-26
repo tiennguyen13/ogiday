@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick } from 'svelte';
-  import { NAME_MAX, PIN_LENGTH } from '../../shared/game.ts';
+  import { NAME_MAX, PIN_LENGTH, ROOM_NOT_FOUND } from '../../shared/game.ts';
   import Button from '../ui/Button.svelte';
   import Field from '../ui/Field.svelte';
   import Poster from '../ui/Poster.svelte';
@@ -40,8 +40,15 @@
     if (pinError) return pinInput?.focus();
     if (nameError) return nameInput.focus();
     busy = true;
-    error = await session.join(pin, session.name);
+    const result = await session.join(pin, session.name);
     busy = false;
+    if (result === ROOM_NOT_FOUND) {
+      // PIN điền sẵn từ QR hoặc lần trước có thể đã cũ: mở lại ô nhập và báo lỗi ngay tại đó.
+      pinError = result;
+      await editPin();
+    } else {
+      error = result;
+    }
   }
 </script>
 

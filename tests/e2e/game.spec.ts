@@ -245,6 +245,22 @@ test('mời ra, khóa phòng, sai PIN và kết thúc sớm', async ({ page: hos
   await expect(heading(host)).toHaveText('Bộ câu hỏi');
 });
 
+test('phòng đã đóng thì tải lại trang không điền sẵn PIN cũ', async ({ page: host, newPhone }) => {
+  const { pin, url } = await openRoom(host);
+  const an = await joinAs(newPhone, url, 'An');
+  await expect(an).toHaveURL(new RegExp(`[?&]pin=${pin}`));
+
+  await host.getByRole('button', { name: 'Kết thúc trận' }).click();
+  await host.getByRole('dialog').getByRole('button', { name: 'Kết thúc trận' }).click();
+  await expect(heading(host)).toHaveText('Bộ câu hỏi');
+
+  await expect(heading(an)).toHaveText('Hạng 1/1');
+  await expect(an).not.toHaveURL(/[?&]pin=/);
+  await an.reload();
+  await expect(an.getByRole('button', { name: 'Đổi mã PIN' })).toBeHidden();
+  await expect(an.getByLabel('Mã PIN')).toHaveValue('');
+});
+
 test('laptop xếp đáp án như màn chiếu và chọn được bằng phím số', async ({
   page: host,
   newPhone,
@@ -348,11 +364,13 @@ test('tab nhập sai PIN không làm mất chỗ của tab đang chơi', async (
   await playing.getByRole('button', { name: 'Vào chơi' }).click();
   await expect(heading(playing)).toHaveText('Vào phòng rồi!');
 
-  await other.getByRole('button', { name: 'Đổi mã PIN' }).click();
-  await expect(other.getByLabel('Mã PIN')).toHaveValue(wrongPin);
+  // PIN cũ từ link: server báo không có phòng thì mở lại ô PIN, báo lỗi ngay tại đó.
+  await expect(other.getByLabel('Mã PIN')).toBeHidden();
   await other.getByLabel('Tên của bạn').fill('Bình');
   await other.getByRole('button', { name: 'Vào chơi' }).click();
-  await expect(other.getByText('Không tìm thấy phòng với mã PIN này.')).toBeVisible();
+  await expect(other.getByLabel('Mã PIN')).toBeFocused();
+  await expect(other.getByLabel('Mã PIN')).toHaveValue(wrongPin);
+  await expect(other.getByLabel('Mã PIN')).toHaveAccessibleDescription(/Không tìm thấy phòng với mã PIN này\./);
   await playing.reload();
   await expect(heading(playing)).toHaveText('Vào phòng rồi!');
   await expect(host.getByRole('heading', { name: '1 người đã vào' })).toBeVisible();
