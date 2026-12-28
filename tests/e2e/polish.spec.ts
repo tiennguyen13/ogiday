@@ -77,8 +77,13 @@ test('đổi hạng, podium và âm thanh', async ({ page: host, newPhone }) => 
   watchProblems(host, problems);
   await host.setViewportSize({ width: 1920, height: 1080 });
   await signIn(host);
-  const url = await open(host, 'Đổi hạng', [question('Một?', ['A', 'B']), question('Hai?', ['A', 'B'])]
-    .concat(question('Ba?', ['A', 'B'])));
+  // Câu 2 nhân đôi điểm để Minh chắc chắn vượt Lan. Nếu không, ai được nhiều điểm hơn chỉ tùy
+  // vài mili giây giữa lần Lan bấm ở câu 1 và lần Minh bấm ở câu 2, nên mũi tên lúc có lúc không.
+  const url = await open(host, 'Đổi hạng', [
+    question('Một?', ['A', 'B']),
+    { ...question('Hai?', ['A', 'B']), multiplier: 2 },
+    question('Ba?', ['A', 'B']),
+  ]);
   const [lan, minh, tu] = [
     await join(await newPhone(), url, 'Lan'),
     await join(await newPhone(), url, 'Minh'),
@@ -228,6 +233,8 @@ test('nội dung dài nhất vẫn gọn trên máy chiếu, laptop, điện tho
   expect((icon?.x ?? 0) + (icon?.width ?? 0)).toBeLessThanOrEqual(text?.x ?? 0);
   await shot(small, 'long-phone');
   await expectAccessible(small);
+  await small.getByRole('button', { name: /^Bốn/ }).scrollIntoViewIfNeeded();
+  await expect(small.getByRole('timer')).toBeInViewport({ ratio: 1 });
   await host.setViewportSize({ width: 1280, height: 720 });
   await endGame(host);
 });

@@ -24,6 +24,18 @@ test('soạn bộ câu hỏi có ảnh, chơi, rồi xem và xuất kết quả'
   const question = page.getByLabel('Câu hỏi', { exact: true });
   await expect(question).toBeFocused();
   await expectAccessible(page);
+  const menu = page.getByRole('button', { name: 'Thao tác với câu hỏi', exact: true });
+  await expect(page.getByRole('button', { name: 'Xóa câu' })).toBeHidden();
+  await menu.click();
+  await expect(page.getByRole('button', { name: 'Xóa câu' })).toBeVisible();
+  await page.getByRole('button', { name: 'Xóa câu' }).press('Escape');
+  await expect(page.getByRole('button', { name: 'Xóa câu' })).toBeHidden();
+  await expect(menu).toBeFocused();
+  await menu.press('Enter');
+  await page.getByRole('button', { name: 'Xóa câu' }).press('Enter');
+  await expect(page.getByRole('heading', { name: '0 câu', exact: true })).toBeFocused();
+  await page.getByRole('button', { name: 'Hoàn tác', exact: true }).click();
+  await expect(question).toBeVisible();
 
   await question.fill('Logo này màu gì?');
   await page.getByLabel('Đáp án 1', { exact: true }).fill('Xanh');
@@ -34,7 +46,7 @@ test('soạn bộ câu hỏi có ảnh, chơi, rồi xem và xuất kết quả'
 
   // Phải thấy ngay khi mở câu, không cần cuộn.
   await page.evaluate(() => scrollTo(0, 0));
-  await expect(page.getByRole('group', { name: 'Điểm' })).toBeInViewport({ ratio: 1 });
+  await expect(page.getByLabel('Đáp án 1', { exact: true })).toBeInViewport({ ratio: 1 });
   await page.getByLabel('Nhân 2').check();
 
   // Câu chưa xong thì không mở phòng được.
@@ -52,6 +64,16 @@ test('soạn bộ câu hỏi có ảnh, chơi, rồi xem và xuất kết quả'
   expect(problems.splice(0).every((p) => p.includes('415'))).toBe(true);
   const buffer = await sharp(red).png().toBuffer();
   await upload.setInputFiles({ name: 'logo.png', mimeType: 'image/png', buffer });
+  await expect(page.getByText('Hãy mô tả ảnh trước khi mở phòng.')).toBeVisible();
+  const decorative = page.getByLabel('Ảnh chỉ để trang trí');
+  await decorative.check();
+  await expect(page.getByText('Câu này đã xong')).toBeVisible();
+  await expect(page.locator('img[alt=""]')).toBeVisible();
+  await page.getByRole('button', { name: 'Hoàn tác', exact: true }).click();
+  await expect(decorative).not.toBeChecked();
+  await page.getByRole('button', { name: 'Làm lại', exact: true }).click();
+  await expect(decorative).toBeChecked();
+  await decorative.uncheck();
   await page.getByLabel('Mô tả ảnh').fill('Một hình chữ nhật');
   await saved(page);
   await expectAccessible(page);
@@ -311,11 +333,25 @@ test('giữ bản nháp qua điều hướng và lưu thành bộ mới khi sử
 
   await page.getByRole('link', { name: 'Bộ câu hỏi' }).click();
   await expect(page.getByRole('link', { name: 'Hai tab, bản mới', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Soạn tiếp Hai tab, bản mới', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Mở phòng với Hai tab, bản mới', exact: true })).toHaveCount(0);
+  await page.getByLabel('Tìm bộ câu hỏi').fill('Hai tab, bản mới');
+  await expect(page.getByRole('link', { name: 'Hai tab, bản cũ (bản sao)', exact: true })).toBeHidden();
+  const more = page.getByRole('button', { name: 'Thao tác với Hai tab, bản mới', exact: true });
+  // Mở bằng bàn phím, Esc đóng nhóm thao tác và focus vẫn ở nút mở.
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Nhân bản Hai tab, bản mới' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Nhân bản Hai tab, bản mới' })).toBeHidden();
+  await expect(more).toBeFocused();
+  await more.click();
   await page.getByRole('button', { name: 'Nhân bản Hai tab, bản mới' }).click();
-  const copy = page.getByRole('link', { name: 'Hai tab, bản mới (bản sao)' });
+  const copy = page.getByRole('link', { name: 'Hai tab, bản mới (bản sao)', exact: true });
   await expect(copy).toBeVisible();
   await expectAccessible(page);
   await shot(page, 'library');
+  await page.getByLabel('Thao tác với Hai tab, bản mới (bản sao)', { exact: true }).click();
   await page.getByRole('button', { name: 'Xóa Hai tab, bản mới (bản sao)' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Xóa', exact: true }).click();
   await expect(copy).toBeHidden();

@@ -16,8 +16,8 @@ const MISSING = { error: 'Không tìm thấy. Có thể đã bị xóa ở nơi 
 
 /** Mọi route ở đây đều nằm sau kiểm tra đăng nhập trong app.ts. */
 export function libraryRoutes(config: Config, db: Db, isGameInUse: (id: string) => boolean) {
-  const checkImages = async (questions: Question[]) => {
-    const number = await missingImage(config.dataDir, questions);
+  const checkImages = (questions: Question[]) => {
+    const number = missingImage(config.dataDir, questions);
     return number === undefined ? null : { error: `Ảnh ở câu ${number} không còn. Hãy chọn lại hoặc bỏ ảnh.` };
   };
   return new Hono()
@@ -25,7 +25,7 @@ export function libraryRoutes(config: Config, db: Db, isGameInUse: (id: string) 
     .post('/quizzes', async (c) => {
       const body = quizBody.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json(INVALID, 400);
-      const error = await checkImages(body.data.questions);
+      const error = checkImages(body.data.questions);
       return error ? c.json(error, 422) : c.json(createQuiz(db, body.data), 201);
     })
     .post('/quizzes/sample', (c) => c.json(createQuiz(db, sampleQuiz), 201))
@@ -37,7 +37,7 @@ export function libraryRoutes(config: Config, db: Db, isGameInUse: (id: string) 
       const body = quizUpdate.safeParse(await c.req.json().catch(() => null));
       if (!body.success) return c.json(INVALID, 400);
       const quizId = c.req.param('id');
-      const error = await checkImages(body.data.questions);
+      const error = checkImages(body.data.questions);
       if (!error && saveQuiz(db, { id: quizId, ...body.data })) {
         return c.json({ revision: body.data.revision + 1 });
       }
@@ -46,10 +46,10 @@ export function libraryRoutes(config: Config, db: Db, isGameInUse: (id: string) 
       if (error && current.revision === body.data.revision) return c.json(error, 422);
       return c.json({ error: 'Bộ này vừa được sửa ở tab khác.' }, 409);
     })
-    .post('/quizzes/:id/copy', async (c) => {
+    .post('/quizzes/:id/copy', (c) => {
       const quiz = getQuiz(db, c.req.param('id'));
       if (!quiz) return c.json(MISSING, 404);
-      const error = await checkImages(quiz.questions);
+      const error = checkImages(quiz.questions);
       if (error) return c.json(error, 422);
       const title = `${quiz.title.slice(0, TITLE_MAX - 10)} (bản sao)`;
       return c.json(createQuiz(db, { title, questions: quiz.questions }), 201);

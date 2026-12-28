@@ -2,6 +2,8 @@
 
 export const NAME_MAX = 20;
 export const PIN_LENGTH = 6;
+/** Lỗi khi PIN không khớp phòng nào. Người chơi so khớp để mở lại ô nhập PIN. */
+export const ROOM_NOT_FOUND = 'Không tìm thấy phòng với mã PIN này.';
 export const MAX_PLAYERS = 200;
 
 /** Hệ số nhân điểm của một câu. */
@@ -11,7 +13,7 @@ export type Multiplier = (typeof MULTIPLIERS)[number];
 export type QuestionKind = 'choice' | 'boolean';
 export type Option = { id: string; text: string };
 /** Ảnh nằm ở `/media/<id>.webp`. */
-export type QuestionImage = { id: string; alt: string };
+export type QuestionImage = { id: string; alt: string; decorative?: boolean };
 
 export type Question = {
   id: string;
@@ -135,7 +137,7 @@ export type PlayerView = Common & {
   question: PublicQuestion | null;
   answeredId: string | null;
   /** Chỉ có trong `reveal`. */
-  result: { correct: boolean; points: number; correctText: string } | null;
+  result: { correct: boolean; points: number; correctId: string; correctText: string } | null;
 };
 
 /** Thông tin phòng mà engine không biết. */

@@ -25,9 +25,13 @@ export function backupName(date = new Date()): string {
 
 /**
  * Sao lưu vào một thư mục mới. Chạy được khi server đang mở: SQLite tự chụp một bản nhất quán.
- * Chép database trước, vì ảnh chỉ được thêm lúc server chạy, nên mọi ảnh nó nhắc tới đều có.
+ * Chỉ chép ảnh được SQLite snapshot tham chiếu. Báo lỗi nếu ảnh biến mất giữa lúc sao lưu.
  */
-export async function backup(dataDir: string, parent: string, name = backupName()): Promise<string> {
+export function backup(dataDir: string, parent: string, name = backupName()): Promise<string> {
+  return snapshot(dataDir, parent, name, 'backup');
+}
+
+async function snapshot(dataDir: string, parent: string, name: string, mode: 'backup' | 'before-restore'): Promise<string> {
   const source = join(dataDir, DB_FILE);
   if (!(await exists(source))) throw new BackupError(`Chưa có dữ liệu trong ${dataDir}.`);
   const target = join(parent, name);
@@ -43,16 +47,35 @@ export async function backup(dataDir: string, parent: string, name = backupName(
       db.close();
     }
     const copy = new Database(join(target, DB_FILE));
+    let images: Map<string, string> | undefined;
     try {
       // Một file duy nhất, và không mang theo phiên đăng nhập đang mở.
       copy.pragma('journal_mode = DELETE');
       copy.exec('DELETE FROM host_sessions');
+      if (mode === 'backup') images = referencedImages(copy);
     } finally {
       copy.close();
     }
     await chmod(join(target, DB_FILE), 0o600);
-    if (await exists(uploadsDir(dataDir))) {
-      await cp(uploadsDir(dataDir), uploadsDir(target), { recursive: true });
+    if (!images) {
+      // Khi khôi phục, giữ ảnh còn lại của máy đích, kể cả khi một số ảnh được nhắc tới đã mất.
+      const uploads = uploadsDir(dataDir);
+      const info = await lstat(uploads).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (info) await cp(uploads, uploadsDir(target), { recursive: true });
+      return target;
+    }
+    if (images.size) await mkdir(uploadsDir(target));
+    for (const [image, record] of images) {
+      const path = join(uploadsDir(dataDir), image);
+      try {
+        const info = await lstat(path);
+        if (!info.isFile() || !info.size) throw new Error('Ảnh không phải file hoặc rỗng');
+        await copyFile(path, join(uploadsDir(target), image));
+      } catch (error) {
+        throw new BackupError(`Không sao lưu được ảnh ${image} của ${record}.`, { cause: error });
+      }
     }
   } catch (error) {
     // Không để lại bản dở dang trông như bản tốt.
@@ -77,7 +100,7 @@ export async function restore(source: string, dataDir: string, parent: string): 
     let saved: string | null = null;
     if (await exists(current)) {
       closeJournal(current);
-      saved = await backup(dataDir, parent, `${backupName()}-truoc-khi-khoi-phuc`);
+      saved = await snapshot(dataDir, parent, `${backupName()}-truoc-khi-khoi-phuc`, 'before-restore');
     }
     await installBackup(staging, dataDir, pendingImages);
     return saved;

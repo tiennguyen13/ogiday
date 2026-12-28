@@ -28,10 +28,15 @@
     else error = result.error;
   }
 
-  const stats = $derived(
-    game?.questions.map((question, i) => {
+  const report = $derived.by(() => {
+    const players = (game?.players ?? []).map((player) => ({
+      ...player,
+      byQuestion: new Map(player.answers.map((answer) => [answer.questionIndex, answer])),
+    }));
+    const byQuestion = Map.groupBy(players.flatMap((player) => player.answers), (answer) => answer.questionIndex);
+    const stats = (game?.questions ?? []).map((question, i) => {
       // Người vào muộn không có mặt ở các câu trước, nên không tính vào tỉ lệ.
-      const answers = game?.players.flatMap((p) => p.answers.filter((a) => a.questionIndex === i)) ?? [];
+      const answers = byQuestion.get(i) ?? [];
       const right = answers.filter((a) => a.correct).length;
       return {
         question,
@@ -40,8 +45,9 @@
         counts: question.options.map((o) => answers.filter((a) => a.optionId === o.id).length),
         total: answers.length,
       };
-    }) ?? [],
-  );
+    });
+    return { players, stats };
+  });
 </script>
 
 {#if error && !game}
@@ -78,15 +84,15 @@
         </tr>
       </thead>
       <tbody>
-        {#each game.players as player (player.id)}
+        {#each report.players as player (player.id)}
           <tr>
             <td>{player.rank}</td>
             <th scope="row">{player.name}</th>
             <td>{formatNumber(player.score)}</td>
             <td>{player.answers.filter((a) => a.correct).length}/{game.questions.length}</td>
             {#each game.questions as q, i (q.id)}
-              {@const answer = player.answers.find((a) => a.questionIndex === i)}
-              {@const picked = q.options.find((o) => o.id === answer?.optionId)?.text}
+              {const answer = $derived(player.byQuestion.get(i))}
+              {const picked = $derived(q.options.find((o) => o.id === answer?.optionId)?.text)}
               <td class={{ right: answer?.correct }}>
                 {#if picked}
                   {answer?.correct ? '✓' : '✕'}<span class="sr-only">&nbsp;{answer?.correct ? 'Đúng' : 'Sai'}:</span>
@@ -104,7 +110,7 @@
 
   <h2>Từng câu</h2>
   <ol>
-    {#each stats as { question, rate, skipped, counts, total }, i (question.id)}
+    {#each report.stats as { question, rate, skipped, counts, total }, i (question.id)}
       <li>
         <h3>{i + 1}. {question.text}</h3>
         <p class="rate">
@@ -113,7 +119,7 @@
         </p>
         <ul>
           {#each question.options as option, o (option.id)}
-            {@const correct = option.id === question.correctId}
+            {const correct = $derived(option.id === question.correctId)}
             <li class={{ correct }}>
               <span>{correct ? '✓ ' : ''}{option.text}</span>
               <span class="track" aria-hidden="true">

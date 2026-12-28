@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { flip } from 'svelte/animate';
+  import { prefersReducedMotion } from 'svelte/motion';
   import type { HostView } from '../../shared/game.ts';
   import { serverNow } from '../ui/clock.ts';
   import CountUp from '../ui/CountUp.svelte';
-  import { reducedMotion, viewTransition } from '../ui/motion.ts';
+  import { reducedMotion } from '../ui/motion.ts';
 
   let { game }: { game: HostView } = $props();
 
@@ -24,7 +26,7 @@
 
   $effect(() => {
     if (settled) return;
-    const timer = setTimeout(() => viewTransition(() => (settled = true)), remaining());
+    const timer = setTimeout(() => (settled = true), remaining());
     return () => clearTimeout(timer);
   });
 </script>
@@ -33,10 +35,10 @@
   <h1>Bảng xếp hạng</h1>
   <ol>
     {#each shown as player (player.id)}
-      {@const climbed = player.previousRank === null ? 0 : player.previousRank - player.rank}
+      {const climbed = $derived(player.previousRank === null ? 0 : player.previousRank - player.rank)}
       <li
         class={{ leader: settled && player.rank === 1 }}
-        style:view-transition-name="player-{player.id}"
+        animate:flip={{ duration: prefersReducedMotion.current ? 0 : 280 }}
       >
         <span class="rank">
           <span class="sr-only">Hạng </span>{settled ? player.rank : (player.previousRank ?? '·')}

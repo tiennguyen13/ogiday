@@ -1,7 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
 import type { HostClientEvents, HostCommand, HostServerEvents, HostState } from '../../shared/game.ts';
 import { seedClock, syncClock } from '../ui/clock.ts';
-import { viewTransition } from '../ui/motion.ts';
 
 /** Kết nối điều khiển của host. `state` là undefined khi chưa tải, null khi chưa mở phòng. */
 export class HostRoom {
@@ -10,7 +9,6 @@ export class HostRoom {
   error = $state('');
   /** Thông báo từ server không gắn với phòng đang mở; host tự đóng. */
   notice = $state('');
-  #latest: HostState | null = null;
   readonly #socket: Socket<HostServerEvents, HostClientEvents>;
 
   constructor(onUnauthorized: () => void) {
@@ -35,12 +33,7 @@ export class HostRoom {
 
   #onState(next: HostState | null): void {
     if (next) seedClock(next.game.now);
-    this.#latest = next;
-    // View transition chạy trễ một nhịp, nên luôn lấy trạng thái mới nhất tại lúc đó.
-    const apply = () => (this.state = this.#latest);
-    const stepChanged = next && this.state && next.game.step !== this.state.game.step;
-    if (stepChanged) viewTransition(apply);
-    else apply();
+    this.state = next;
   }
 
   /** Trả về true nếu server đã nhận; nếu không thì `error` có lý do. */

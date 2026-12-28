@@ -106,6 +106,18 @@ export function watchProblems(page: Page, problems: string[]): void {
 }
 
 export async function expectAccessible(page: Page): Promise<void> {
+  // axe đo màu đã tính cả opacity, nên đo giữa lúc một phần tử đang hiện dần sẽ ra chữ nhạt.
+  // Chỉ đợi hiệu ứng ngắn sắp xong; đồng hồ đếm ngược chạy hàng chục giây thì bỏ qua.
+  await page.evaluate(() =>
+    Promise.all(
+      document.getAnimations().flatMap((animation) => {
+        const { endTime, localTime } = animation.effect?.getComputedTiming() ?? {};
+        const remaining = Number(endTime) - Number(localTime ?? 0);
+        if (animation.playState !== 'running' || !Number.isFinite(remaining) || remaining > 1000) return [];
+        return [animation.finished.then(() => undefined, () => undefined)];
+      }),
+    ),
+  );
   const { violations } = await new AxeBuilder({ page })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'])
     .analyze();
@@ -127,5 +139,5 @@ export async function signIn(page: Page): Promise<void> {
  */
 export async function shot(page: Page, name: string): Promise<void> {
   if (page.context().browser()?.browserType().name() === 'webkit') return;
-  await page.screenshot({ path: `test-results/${name}.png` });
+  await page.screenshot({ path: test.info().outputPath(`${name}.png`) });
 }

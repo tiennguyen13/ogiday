@@ -12,6 +12,10 @@
     --wrong: oklch(0.48 0.17 27);
 
     --surface: oklch(0.995 0.004 85);
+    --surface-muted: color-mix(in oklab, var(--paper), var(--ink) 5%);
+    --surface-raised: var(--surface);
+    --border-soft: 1px solid color-mix(in oklab, var(--ink), var(--paper) 34%);
+    --shadow-soft: 0 0.25rem 0.8rem oklch(0.24 0.04 275 / 0.08);
     --ink-soft: color-mix(in oklab, var(--ink), var(--paper) 25%);
     --action: var(--sun);
 
@@ -44,6 +48,8 @@
       --ink-soft: CanvasText;
       --paper: Canvas;
       --surface: Canvas;
+      --surface-muted: Canvas;
+      --border-soft: 1px solid CanvasText;
       --correct: CanvasText;
       --wrong: CanvasText;
     }

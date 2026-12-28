@@ -41,7 +41,7 @@
     <h2>{players.length ? `${players.length} người đã vào` : 'Đang chờ người chơi…'}</h2>
     <ul>
       {#each players as player (player.id)}
-        <li class:away={!player.connected}>
+        <li class={{ away: !player.connected }}>
           <span>{player.name}{#if !player.connected}&nbsp;(mất mạng){/if}</span>
           <button
             type="button"
@@ -59,6 +59,8 @@
     display: grid;
     align-content: center;
     gap: var(--space-12);
+    inline-size: min(100%, 66rem);
+    margin-inline: auto;
   }
   .join {
     display: grid;
@@ -67,6 +69,7 @@
 
     @media (width >= 48rem) {
       grid-template-columns: auto 1fr;
+      gap: var(--space-12);
     }
   }
   .qr {

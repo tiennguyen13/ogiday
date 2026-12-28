@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { QuizSummary, StoredQuiz } from '../../shared/quiz.ts';
+  import ActionsMenu from '../ui/ActionsMenu.svelte';
   import Button from '../ui/Button.svelte';
   import ConfirmDialog from '../ui/ConfirmDialog.svelte';
   import { focusOnMount } from '../ui/focus.ts';
@@ -17,6 +18,13 @@
   let deleting = $state.raw<QuizSummary>();
   let confirm: ConfirmDialog;
   let importer: ImportDialog;
+  let query = $state('');
+  let sort = $state<'recent' | 'title'>('recent');
+  const visible = $derived.by(() => {
+    const search = query.trim().normalize('NFC').toLocaleLowerCase('vi');
+    const matches = (quizzes ?? []).filter((quiz) => quiz.title.normalize('NFC').toLocaleLowerCase('vi').includes(search));
+    return sort === 'title' ? matches.sort((a, b) => a.title.localeCompare(b.title, 'vi')) : matches;
+  });
 
   async function load() {
     const result = await api.quizzes();
@@ -65,37 +73,53 @@
     <Button variant="plain" onclick={() => change(api.addSample())}>Thêm bộ mẫu</Button>
   </section>
 {:else if quizzes}
+  <div class="filters">
+    <label>Tìm bộ câu hỏi <input type="search" bind:value={query} /></label>
+    <label>Sắp xếp
+      <select bind:value={sort}>
+        <option value="recent">Sửa gần đây</option>
+        <option value="title">Theo tên</option>
+      </select>
+    </label>
+  </div>
+  {#if !visible.length}<p role="status">Không tìm thấy bộ câu hỏi phù hợp.</p>{/if}
   <ul>
-    {#each quizzes as quiz (quiz.id)}
+    {#each visible as quiz (quiz.id)}
+      {const ready = $derived(quiz.questionCount > 0 && quiz.unfinishedCount === 0)}
       <li>
         <div class="info">
           <h2><a href="#/bo/{quiz.id}">{quiz.title}</a></h2>
-          <p>
-            {quiz.questionCount} câu · Sửa {formatDate(quiz.updatedAt)}
+          <p class="meta">
+            <span class={['status', ready && 'ready']}>{ready ? 'Sẵn sàng' : 'Bản nháp'}</span>
+            <span>{quiz.questionCount} câu · Sửa {formatDate(quiz.updatedAt)}</span>
             {#if quiz.unfinishedCount}
-              · <strong class="warn">{quiz.unfinishedCount} câu chưa xong</strong>
+              <strong class="warn">Còn {quiz.unfinishedCount} câu chưa xong</strong>
             {/if}
           </p>
         </div>
         <div class="actions">
-          <Button
-            variant="plain"
-            aria-label="Nhân bản {quiz.title}"
-            onclick={() => change(api.copyQuiz(quiz.id))}>Nhân bản</Button
-          >
-          <Button
-            variant="plain"
-            aria-label="Xóa {quiz.title}"
-            onclick={() => {
-              deleting = quiz;
-              confirm.open();
-            }}>Xóa</Button
-          >
-          <Button
-            aria-label="Mở phòng với {quiz.title}"
-            disabled={!room.online}
-            onclick={() => play(quiz.id)}>Mở phòng</Button
-          >
+          <ActionsMenu label="Thao tác với {quiz.title}">
+            {#snippet children(close)}
+              <Button variant="plain" aria-label="Nhân bản {quiz.title}" onclick={() => {
+                close();
+                void change(api.copyQuiz(quiz.id));
+              }}>Nhân bản</Button>
+              <Button variant="plain" aria-label="Xóa {quiz.title}" onclick={() => {
+                close();
+                deleting = quiz;
+                confirm.open();
+              }}>Xóa</Button>
+            {/snippet}
+          </ActionsMenu>
+          {#if ready}
+            <Button
+              aria-label="Mở phòng với {quiz.title}"
+              disabled={!room.online}
+              onclick={() => play(quiz.id)}>Mở phòng</Button
+            >
+          {:else}
+            <a class="draft-action" href="#/bo/{quiz.id}" aria-label="Soạn tiếp {quiz.title}">Soạn tiếp</a>
+          {/if}
         </div>
       </li>
     {/each}
@@ -114,11 +138,31 @@
 <style>
   .head,
   .actions,
+  .filters,
   li {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
+  }
+  .filters {
+    margin-block-start: var(--space-6);
+  }
+  .filters label {
+    display: grid;
+    gap: var(--space-1);
+    font-size: var(--text-s);
+    font-weight: 600;
+  }
+  input {
+    min-block-size: 3rem;
+    max-inline-size: 100%;
+    padding-inline: var(--space-3);
+    border: var(--border-soft);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: inherit;
+    font: inherit;
   }
   .head,
   li {
@@ -155,9 +199,9 @@
   }
   li {
     padding: var(--space-4) var(--space-6);
-    border: var(--line);
+    border: var(--border-soft);
     border-radius: var(--radius);
-    background: var(--surface);
+    background: var(--surface-raised);
   }
   .info {
     flex: 1 1 16rem;
@@ -170,6 +214,39 @@
     color: inherit;
     text-decoration-thickness: 0.1em;
     text-underline-offset: 0.2em;
+  }
+  .meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1) var(--space-2);
+    margin-block-start: var(--space-1);
+    color: var(--ink-soft);
+    font-size: var(--text-s);
+  }
+  .status {
+    padding: var(--space-1) var(--space-2);
+    border-radius: 99rem;
+    background: var(--surface-muted);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .ready {
+    background: color-mix(in oklab, var(--mint), var(--surface) 65%);
+  }
+  .draft-action {
+    display: inline-grid;
+    place-items: center;
+    min-block-size: 3rem;
+    padding-inline: var(--space-6);
+    border: var(--border-soft);
+    border-radius: var(--radius);
+    text-decoration: none;
+    font-weight: 600;
+
+    &:hover {
+      background: var(--paper);
+    }
   }
   .warn {
     color: var(--wrong);

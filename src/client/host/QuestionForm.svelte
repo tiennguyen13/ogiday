@@ -71,29 +71,6 @@
     ></textarea>
   </div>
 
-  <div class="rules">
-    <div class="field">
-      <label for="{id}-time">Thời gian trả lời</label>
-      <select id="{id}-time" bind:value={question.timeLimit}>
-        {#each times as seconds (seconds)}<option value={seconds}>{seconds} giây</option>{/each}
-        <option value={null}>Không giới hạn</option>
-      </select>
-    </div>
-    <fieldset>
-      <legend>Điểm</legend>
-      <div class="row">
-        {#each MULTIPLIERS as value (value)}
-          <label class="chip">
-            <input type="radio" name="{id}-multiplier" {value} bind:group={question.multiplier} />
-            {value === 1 ? 'Bình thường' : `Nhân ${value}`}
-          </label>
-        {/each}
-      </div>
-    </fieldset>
-  </div>
-
-  <ImageField bind:image={question.image} />
-
   <fieldset>
     <legend>Loại câu</legend>
     <div class="row">
@@ -116,7 +93,7 @@
     <p class="hint">Chọn nút tròn bên cạnh đáp án đúng.</p>
     <div class="options">
       {#each question.options as option, i (option.id)}
-        {@const color = answerColor(question.kind, i)}
+        {const color = $derived(answerColor(question.kind, i))}
         <div class="option {color}">
           <input
             type="radio"
@@ -149,6 +126,29 @@
       >
     {/if}
   </fieldset>
+
+  <ImageField bind:image={question.image} />
+
+  <div class="rules">
+    <div class="field">
+      <label for="{id}-time">Thời gian trả lời</label>
+      <select id="{id}-time" bind:value={question.timeLimit}>
+        {#each times as seconds (seconds)}<option value={seconds}>{seconds} giây</option>{/each}
+        <option value={null}>Không giới hạn</option>
+      </select>
+    </div>
+    <fieldset>
+      <legend>Điểm</legend>
+      <div class="row">
+        {#each MULTIPLIERS as value (value)}
+          <label class="chip">
+            <input type="radio" name="{id}-multiplier" {value} bind:group={question.multiplier} />
+            {value === 1 ? 'Bình thường' : `Nhân ${value}`}
+          </label>
+        {/each}
+      </div>
+    </fieldset>
+  </div>
 </form>
 
 <style>
@@ -166,7 +166,6 @@
     display: grid;
     gap: var(--space-2);
   }
-  /* Nằm ngay dưới câu hỏi để không phải cuộn qua ảnh và đáp án mới thấy. */
   .rules {
     display: flex;
     flex-wrap: wrap;

@@ -113,6 +113,18 @@ describe('mật khẩu host', () => {
 });
 
 describe('chặn truy cập', () => {
+  it('tải lại trang host dùng asset của bản build mới khi server vẫn đang chạy', async () => {
+    const path = join(clientDir, 'host.html');
+    expect(await (await t.request('/host')).text()).toBe('trang host');
+    try {
+      writeFileSync(path, '<script src="/assets/host-moi.js" nonce="__CSP_NONCE__"></script>');
+      const response = await t.request('/host');
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toContain('/assets/host-moi.js');
+    } finally {
+      writeFileSync(path, 'trang host');
+    }
+  });
   const lan = { from: '192.168.1.50' };
 
   it('máy khác trong LAN không mở được trang và API host', async () => {

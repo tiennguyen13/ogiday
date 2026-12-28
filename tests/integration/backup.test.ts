@@ -47,10 +47,12 @@ const titles = () => {
 
 it('sao lưu khi server đang mở, rồi khôi phục và giữ lại dữ liệu trước đó', async () => {
   const { db, quiz } = seed();
+  writeFileSync(join(dataDir, 'uploads', SECOND_IMAGE), webp);
   const saved = await backup(dataDir, backups);
   // Dữ liệu còn nằm trong file -wal vẫn phải có trong bản sao lưu.
   expect(readdirSync(saved).sort()).toEqual(['quiz.sqlite', 'uploads']);
   expect(readFileSync(join(saved, 'uploads', IMAGE))).toEqual(webp);
+  expect(readdirSync(join(saved, 'uploads'))).toEqual([IMAGE]);
   deleteQuiz(db, quiz.id);
   createQuiz(db, { title: 'Sửa sau', questions: [] });
   db.close();
@@ -73,6 +75,29 @@ it('khôi phục được vào máy mới, giữ mật khẩu nhưng không mang
   expect(copy.select().from(hostCredentials).all()).toHaveLength(1);
   expect(copy.select().from(hostSessions).all()).toEqual([]);
   copy.close();
+});
+
+it('khôi phục ảnh bị mất ở máy đích và giữ hiện trạng trước khi thay', async () => {
+  const { db, quiz } = seed();
+  const saved = await backup(dataDir, backups);
+  deleteQuiz(db, quiz.id);
+  createQuiz(db, { title: 'Bản trên máy đích', questions: [withImage(IMAGE)] });
+  db.close();
+
+  rmSync(join(dataDir, 'uploads', IMAGE));
+  writeFileSync(join(dataDir, 'uploads', SECOND_IMAGE), webp);
+  await expect(backup(dataDir, backups, 'thieu-anh')).rejects.toThrow(IMAGE);
+  const previous = await restore(saved, dataDir, backups);
+  expect(titles()).toEqual(['Bản gốc']);
+  expect(readFileSync(join(dataDir, 'uploads', IMAGE))).toEqual(webp);
+  if (!previous) throw new Error('Thiếu bản lưu hiện trạng');
+  expect(readdirSync(join(previous, 'uploads'))).toEqual([SECOND_IMAGE]);
+  const priorDb = new Database(join(previous, 'quiz.sqlite'), { readonly: true, fileMustExist: true });
+  try {
+    expect(priorDb.prepare('SELECT title FROM quizzes').pluck().all()).toEqual(['Bản trên máy đích']);
+  } finally {
+    priorDb.close();
+  }
 });
 
 it('chỉ chủ máy đọc được bản sao lưu', async () => {

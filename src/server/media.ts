@@ -1,4 +1,5 @@
-import { lstat, mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { lstatSync, unlinkSync } from 'node:fs';
+import { lstat, mkdir, readdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import sharp from 'sharp';
 import type { Question } from '../shared/game.ts';
@@ -17,14 +18,12 @@ export const uploadsDir = (dataDir: string) => join(dataDir, 'uploads');
 export class ImageError extends Error {}
 
 /** Trả về số thứ tự câu có ảnh không còn dùng được. */
-export async function missingImage(dataDir: string, questions: Question[]): Promise<number | undefined> {
+export function missingImage(dataDir: string, questions: Question[]): number | undefined {
   const checked = new Set<string>();
   for (const [index, { image }] of questions.entries()) {
     if (!image || checked.has(image.id)) continue;
     if (!MEDIA_ID.test(image.id)) return index + 1;
-    const info = await lstat(join(uploadsDir(dataDir), `${image.id}.webp`)).catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
+    const info = lstatSync(join(uploadsDir(dataDir), `${image.id}.webp`), { throwIfNoEntry: false });
     if (!info?.isFile() || info.size === 0) return index + 1;
     checked.add(image.id);
   }
@@ -65,19 +64,34 @@ export async function saveImage(dataDir: string, bytes: Uint8Array): Promise<str
 }
 
 /** Xóa ảnh không còn bộ câu hỏi hay trận nào dùng. Chừa ảnh mới, vì có thể đang soạn dở. */
-export async function removeOrphanImages(db: Db, dataDir: string): Promise<number> {
+export async function removeOrphanImages(db: Db, dataDir: string, canClean = () => true): Promise<number> {
+  const dir = uploadsDir(dataDir);
+  const files = await readdir(dir, { withFileTypes: true });
+  const cutoff = Date.now() - ORPHAN_AGE_MS;
+  const candidates: string[] = [];
+  for (const file of files) {
+    if (!file.isFile() || !/^[0-9a-f]{24}\.webp$/.test(file.name)) continue;
+    const info = await lstat(join(dir, file.name)).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (info?.isFile() && info.mtimeMs <= cutoff) candidates.push(file.name);
+  }
+  if (!candidates.length || !canClean()) return 0;
+  // Kiểm tra tham chiếu và xóa cùng lượt với các lần lưu quiz đồng bộ.
   const used = new Set(
     [...db.select().from(quizzes).all(), ...db.select().from(games).all()].flatMap((row) =>
       row.questions.flatMap((q) => (q.image ? [`${q.image.id}.webp`] : [])),
     ),
   );
-  const files = await readdir(uploadsDir(dataDir)).catch(() => []);
   let removed = 0;
-  for (const file of files) {
-    const path = join(uploadsDir(dataDir), file);
-    if (used.has(file) || Date.now() - (await stat(path)).mtimeMs < ORPHAN_AGE_MS) continue;
-    await rm(path);
-    removed += 1;
+  for (const file of candidates) {
+    if (used.has(file)) continue;
+    try {
+      unlinkSync(join(dir, file));
+      removed += 1;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
   }
   return removed;
 }

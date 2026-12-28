@@ -71,7 +71,8 @@ export function getGame(db: Db, id: string): GameDetail | undefined {
     .where(eq(gameAnswers.gameId, id))
     .orderBy(asc(gameAnswers.questionIndex))
     .all();
-  const played = Math.max(0, ...answers.map((a) => a.questionIndex + 1));
+  const played = (answers.at(-1)?.questionIndex ?? -1) + 1;
+  const byPlayer = Map.groupBy(answers, (answer) => answer.playerId);
   let rank = 0;
   return {
     id: game.id,
@@ -90,8 +91,7 @@ export function getGame(db: Db, id: string): GameDetail | undefined {
         name: p.name,
         score: p.score,
         rank,
-        answers: answers
-          .filter((a) => a.playerId === p.playerId)
+        answers: (byPlayer.get(p.playerId) ?? [])
           .map(({ questionIndex, optionId, correct, points, ms }) => ({
             questionIndex,
             optionId,

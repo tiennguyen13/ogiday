@@ -20,66 +20,65 @@
 
 <div class="question">
   <header>
-    {#if game.phase === 'intro' || question.multiplier > 1}
-      <p class="eyebrow">
-        {#if game.phase === 'intro'}Câu {game.questionNumber} · Ô gì đây…{/if}
-        <Multiplier value={question.multiplier} />
-      </p>
-    {/if}
-    <svelte:element this={level} class={['title', longText && 'long']} style:view-transition-name="question">{question.text}</svelte:element>
+    <p class="eyebrow">
+      Câu {game.questionNumber}{#if level === 'h1'}/{game.questionCount}{/if}
+      <Multiplier value={question.multiplier} />
+    </p>
+    <svelte:element this={level} class={['title', longText && 'long']}>{question.text}</svelte:element>
   </header>
 
-  {#if game.phase === 'intro' && game.endsAt !== null && game.duration !== null}
-    <Countdown endsAt={game.endsAt} seconds={game.duration} />
-  {/if}
-
-  {#if game.phase === 'answering'}
+  {#if level === 'h1'}
     <div class="progress">
-      {#if game.endsAt !== null && game.duration !== null}
-        <Countdown endsAt={game.endsAt} seconds={game.duration} />
-      {:else}
-        <p>Không giới hạn giờ</p>
+      {#if game.phase === 'intro' || game.phase === 'answering'}
+        {#if game.endsAt !== null && game.duration !== null}
+          <Countdown endsAt={game.endsAt} seconds={game.duration} />
+        {:else}
+          <p>Không giới hạn giờ</p>
+        {/if}
       {/if}
-      <p><strong>{game.answeredCount}/{game.players.length}</strong> đã chốt</p>
+      {#if game.phase === 'intro'}
+        <p class="progress-label preparing">Chuẩn bị</p>
+      {:else}
+        <p class="progress-label"><strong>{game.answeredCount}/{game.players.length}</strong> đã chốt</p>
+      {/if}
     </div>
   {/if}
 
   <div class={['body', question.image && 'with-image']}>
-  {#if question.image}
-    <img
-      src="/media/{question.image.id}.webp"
-      alt={question.image.alt}
-      style:view-transition-name="picture"
-    />
-  {/if}
-  {#if question.options.length > 0}
-    <ul class={{ long: longOptions }}>
-      {#each question.options as option, i (option.id)}
-        {@const color = answerColor(question.kind, i)}
-        {@const correct = game.reveal?.correctId === option.id}
-        <li
-          class={[color, game.reveal && (correct ? 'correct' : 'wrong')]}
-          style:view-transition-name="answer-{i}"
-        >
-          <span class="shape"><Shape {color} /></span>
-          <span class="text">{option.text}</span>
-          {#if game.reveal}
-            <span class="count">
-              {#if correct}<span class="tag">✓ Đúng</span>{/if}
-              {game.reveal.counts[option.id] ?? 0}<span class="sr-only">&nbsp;người chọn</span>
-            </span>
-          {/if}
-        </li>
-      {/each}
-    </ul>
-  {/if}
+    {#if question.image}
+      <img
+        src="/media/{question.image.id}.webp"
+        alt={question.image.decorative ? '' : question.image.alt}
+      />
+    {/if}
+    {#if question.options.length > 0}
+      <ul class={{ long: longOptions }}>
+        {#each question.options as option, i (option.id)}
+          {const color = $derived(answerColor(question.kind, i))}
+          {const correct = $derived(game.reveal?.correctId === option.id)}
+          <li
+            class={[color, game.reveal && (correct ? 'correct' : 'wrong')]}
+          >
+            <span class="shape"><Shape {color} /></span>
+            <span class="text">{option.text}</span>
+            {#if game.reveal}
+              <span class="count">
+                {#if correct}<span class="tag">✓ Đúng</span>{/if}
+                {game.reveal.counts[option.id] ?? 0}<span class="sr-only">&nbsp;người chọn</span>
+              </span>
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
   </div>
 </div>
 
 <style>
   .question {
     display: grid;
-    align-content: center;
+    align-content: start;
+    padding-block-start: clamp(0rem, 3dvh, 2.5rem);
     /* Co theo chiều cao, vì laptop và máy chiếu rộng nhưng thấp. */
     gap: clamp(var(--space-3), 3.5dvh, var(--space-12));
   }
@@ -94,6 +93,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-4);
+    min-block-size: 2em;
   }
   .title {
     margin: 0;
@@ -109,16 +109,24 @@
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
-    gap: var(--space-8);
+    column-gap: clamp(var(--space-2), 2vw, var(--space-8));
+    min-block-size: var(--text-xl);
     font-size: var(--text-l);
+  }
+  .progress-label {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .preparing {
+    color: var(--ink-soft);
   }
   .body {
     display: grid;
     gap: var(--space-6);
 
     @media (width >= 60rem) {
-      &.with-image:has(ul) {
-        grid-template-columns: 1fr 1fr;
+      &.with-image {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
         align-items: center;
       }
       &.with-image ul {

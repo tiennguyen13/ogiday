@@ -297,7 +297,7 @@ describe('chơi', () => {
       expect((await an.until((s) => s.answeredId === 'a')).result).toBeNull();
       expect(await binh.socket.emitWithAck('answer', { ...ids, optionId: 'b' })).toEqual({ ok: true });
       expect((await an.inPhase('reveal')).result?.correct).toBe(true);
-      expect((await binh.inPhase('reveal')).result).toMatchObject({ correct: false, correctText: 'a' });
+      expect((await binh.inPhase('reveal')).result).toMatchObject({ correct: false, correctId: 'a', correctText: 'a' });
       await host.inPhase('reveal');
       await host.next();
       await host.inPhase(phaseAfter);

@@ -15,12 +15,13 @@ const PROBE_MS = 2000;
 const ANSWER_ACK_MS = 5000;
 
 const BYE_MESSAGE: Record<Exclude<ByeReason, 'replaced'>, string> = {
-  expired: 'Phòng trước đã đóng. Nhập mã PIN để vào phòng mới.',
+  expired: 'Phòng trước đã đóng.',
   kicked: 'Chủ phòng đã mời bạn ra.',
 };
 
 type Answer = { questionId: string; optionId: string };
 type JoinAttempt = { pin: string; name: string; token: string };
+type PendingJoin = Pick<JoinAttempt, 'token' | 'pin'>;
 
 /** Kết nối của người chơi: vào phòng, tự vào lại khi rớt mạng, và gửi đáp án. */
 export class PlayerSession {
@@ -42,8 +43,8 @@ export class PlayerSession {
   /** Đáp án đã chạm nhưng server chưa xác nhận. */
   #pending = $state.raw<Answer | null>(null);
   #attempt: symbol | undefined;
-  #recoveringJoin = readToken(true);
-  #token = this.#recoveringJoin ?? readToken();
+  #recoveringJoin = readPendingJoin();
+  #token = this.#recoveringJoin?.token ?? readToken();
   #joining: JoinAttempt | undefined;
   #awaitingSnapshot = false;
   readonly #socket: Socket<PlayerServerEvents, PlayerClientEvents>;
@@ -96,8 +97,8 @@ export class PlayerSession {
       : { pin, name, token: newToken() };
     if (previous && previous !== joining) this.#socket.disconnect();
     this.#joining = joining;
-    // Giữ token khi tải lại, trong phạm vi tab đang gửi yêu cầu.
-    storePendingToken(joining.token);
+    // Giữ token và PIN đã nhập trong tab này, kể cả khi tải lại trước khi nhận phản hồi.
+    storePendingJoin(joining);
     // Lệnh gửi khi chưa kết nối được giữ lại và gửi ngay khi nối xong.
     if (!this.#socket.connected) this.#socket.connect();
     try {
@@ -105,10 +106,11 @@ export class PlayerSession {
       if (this.#joining !== joining) return '';
       this.#joining = undefined;
       if (!ack.ok) {
-        storePendingToken(null);
+        storePendingJoin(null);
         return ack.error;
       }
       this.#setToken(joining.token);
+      updatePinInUrl(joining.pin);
       return '';
     } catch {
       if (this.#joining !== joining) return '';
@@ -139,6 +141,7 @@ export class PlayerSession {
   }
 
   leaveEnded(): void {
+    updatePinInUrl(null);
     this.view = null;
     this.notice = '';
   }
@@ -173,13 +176,21 @@ export class PlayerSession {
     }
     this.resuming = false;
     this.view = view;
+    this.name = view.name;
     if (this.#joining) {
       this.#setToken(this.#joining.token);
+      updatePinInUrl(this.#joining.pin);
       this.#joining = undefined;
     } else if (this.#recoveringJoin) {
-      this.#setToken(this.#recoveringJoin);
+      const { token, pin } = this.#recoveringJoin;
+      this.#setToken(token);
+      if (pin) updatePinInUrl(pin);
     }
-    if (view.phase === 'ended') this.#setToken(null);
+    if (view.phase === 'ended') {
+      this.#setToken(null);
+      // Phòng đã đóng: tải lại trang không được điền sẵn PIN của nó.
+      updatePinInUrl(null);
+    }
     const resumed = this.#awaitingSnapshot;
     this.#awaitingSnapshot = false;
     if (view.answeredId || view.phase !== 'answering' || this.#pending?.questionId !== view.question?.id) {
@@ -204,6 +215,8 @@ export class PlayerSession {
     this.#joining = undefined;
     this.#setToken(null);
     this.#clearAnswer();
+    // Như khi trận kết thúc. Bị mời ra thì phòng vẫn còn, nên giữ PIN để xin vào lại.
+    if (reason === 'expired') updatePinInUrl(null, true);
     this.view = null;
     this.notice = BYE_MESSAGE[reason];
   }
@@ -232,7 +245,7 @@ export class PlayerSession {
     const previous = this.#token;
     this.#token = token;
     this.#recoveringJoin = null;
-    storePendingToken(null);
+    storePendingJoin(null);
     try {
       if (token) localStorage.setItem(TOKEN_KEY, token);
       // Tab có phiên cũ không được xóa token mới mà một tab khác đã lưu.
@@ -243,18 +256,41 @@ export class PlayerSession {
   }
 }
 
+function updatePinInUrl(pin: string | null, onlyJoined = false): void {
+  const url = new URL(location.href);
+  const current = url.searchParams.get('pin');
+  const state = history.state as { ogidayJoinedPin?: string | null } | null;
+  // PIN xác nhận thuộc mục lịch sử của trang hiện tại. QR mới có mục riêng, dù token lưu từ phòng cũ.
+  if (onlyJoined && (!current || state?.ogidayJoinedPin !== current)) return;
+  if (current === pin && (state?.ogidayJoinedPin ?? null) === pin) return;
+  if (pin === null) url.searchParams.delete('pin');
+  else url.searchParams.set('pin', pin);
+  history.replaceState({ ...state, ogidayJoinedPin: pin }, '', url);
+}
+
 function newToken(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(32)), (byte) =>
     byte.toString(16).padStart(2, '0'),
   ).join('');
 }
 
-function storePendingToken(token: string | null): void {
+function storePendingJoin(joining: PendingJoin | null): void {
   try {
-    if (token) sessionStorage.setItem(PENDING_TOKEN_KEY, token);
+    if (joining) sessionStorage.setItem(PENDING_TOKEN_KEY, `${joining.token}:${joining.pin}`);
     else sessionStorage.removeItem(PENDING_TOKEN_KEY);
   } catch {
     // Trình duyệt chặn lưu trữ: vẫn chơi được, chỉ không vào lại được sau khi tải lại trang.
+  }
+}
+
+function readPendingJoin(): PendingJoin | null {
+  try {
+    // Các bản cũ chỉ lưu token. Vẫn nối lại được, nhưng không có PIN để cập nhật URL.
+    const stored = sessionStorage.getItem(PENDING_TOKEN_KEY);
+    const [token, pin = ''] = stored?.split(':', 2) ?? [];
+    return token ? { token, pin } : null;
+  } catch {
+    return null;
   }
 }
 
@@ -263,9 +299,9 @@ function vibrate(pattern: number | number[]): void {
   if (!document.hidden) navigator.vibrate?.(pattern);
 }
 
-function readToken(pending = false): string | null {
+function readToken(): string | null {
   try {
-    return pending ? sessionStorage.getItem(PENDING_TOKEN_KEY) : localStorage.getItem(TOKEN_KEY);
+    return localStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }

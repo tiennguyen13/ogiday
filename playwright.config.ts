@@ -14,6 +14,7 @@ if (!(browser in DEVICES)) throw new Error(`BROWSER không hợp lệ: ${browser
 
 export default defineConfig({
   testDir: 'tests/e2e',
+  outputDir: `test-results/${browser}-${port}`,
   // Playwright 1.66 trên WebKit thỉnh thoảng giao chuột với tọa độ ngang sai, làm khoảng 1/100
   // lần chạy bấm trượt. Cho chạy lại một lần; báo cáo vẫn ghi test đó là "flaky".
   retries: browser === 'webkit' ? 1 : 0,

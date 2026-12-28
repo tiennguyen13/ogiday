@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Handler } from 'hono';
 import { pageCsp } from './headers.ts';
@@ -8,9 +8,10 @@ import { pageCsp } from './headers.ts';
 export const NONCE_PLACEHOLDER = '__CSP_NONCE__';
 
 export function htmlPage(clientDir: string, file: string): Handler {
-  let template: string | undefined;
-  return (c) => {
-    template ??= readFileSync(join(clientDir, file), 'utf8');
+  const path = join(clientDir, file);
+  return async (c) => {
+    // Sau khi build lại, lần tải trang tiếp theo phải dùng đúng tên asset mới.
+    const template = await readFile(path, 'utf8');
     const nonce = randomBytes(16).toString('base64');
     c.header('Content-Security-Policy', pageCsp(nonce));
     c.header('Cache-Control', 'no-store');

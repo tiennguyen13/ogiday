@@ -2,10 +2,10 @@
   import type { HTMLButtonAttributes } from 'svelte/elements';
 
   type Props = HTMLButtonAttributes & { variant?: 'primary' | 'plain' };
-  let { variant = 'primary', type = 'button', children, ...rest }: Props = $props();
+  let { variant = 'primary', type = 'button', class: className, children, ...rest }: Props = $props();
 </script>
 
-<button {type} class={variant} {...rest}>{@render children?.()}</button>
+<button {type} class={[variant, className]} {...rest}>{@render children?.()}</button>
 
 <style>
   button {

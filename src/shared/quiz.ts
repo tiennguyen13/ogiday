@@ -56,6 +56,9 @@ export function questionProblems(q: Question): string[] {
   const texts = q.options.map((o) => o.text.trim().toLocaleLowerCase('vi')).filter(Boolean);
   if (new Set(texts).size < texts.length) problems.push('Có hai đáp án giống nhau.');
   if (!q.options.some((o) => o.id === q.correctId)) problems.push('Chưa chọn đáp án đúng.');
+  if (q.image && !q.image.decorative && !q.image.alt.trim()) {
+    problems.push('Thêm mô tả ảnh hoặc đánh dấu ảnh chỉ để trang trí.');
+  }
   return problems;
 }
 
