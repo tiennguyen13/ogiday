@@ -22,9 +22,9 @@ async function openRoom(page: Page): Promise<{ pin: string; url: string }> {
 }
 
 /** Mỗi người chơi là một điện thoại riêng, vào qua địa chỉ LAN thật trong mã QR. */
-async function joinAs(newPhone: () => Promise<Page>, url: string, name: string): Promise<Page> {
+async function joinAs(newPhone: () => Promise<Page>, url: string, name: string, logs = problems): Promise<Page> {
   const page = await newPhone();
-  watchProblems(page, problems);
+  watchProblems(page, logs);
   await page.goto(url);
   await page.getByLabel('Tên của bạn').fill(name);
   await page.getByRole('button', { name: 'Vào chơi' }).tap();
@@ -249,16 +249,27 @@ test('phòng đã đóng thì tải lại trang không điền sẵn PIN cũ', a
   const { pin, url } = await openRoom(host);
   const an = await joinAs(newPhone, url, 'An');
   await expect(an).toHaveURL(new RegExp(`[?&]pin=${pin}`));
+  // Bình mất mạng trước khi nhận trạng thái kết thúc, nên chỉ biết qua token hết hạn.
+  const offlineLogs: string[] = [];
+  const binh = await joinAs(newPhone, url, 'Bình', offlineLogs);
+  await binh.context().setOffline(true);
 
   await host.getByRole('button', { name: 'Kết thúc trận' }).click();
   await host.getByRole('dialog').getByRole('button', { name: 'Kết thúc trận' }).click();
   await expect(heading(host)).toHaveText('Bộ câu hỏi');
 
-  await expect(heading(an)).toHaveText('Hạng 1/1');
+  await expect(heading(an)).toHaveText('Hạng 1/2');
   await expect(an).not.toHaveURL(/[?&]pin=/);
   await an.reload();
   await expect(an.getByRole('button', { name: 'Đổi mã PIN' })).toBeHidden();
   await expect(an.getByLabel('Mã PIN')).toHaveValue('');
+  await binh.context().setOffline(false);
+  await binh.reload();
+  await expect(binh).not.toHaveURL(/[?&]pin=/);
+  await expect(binh.getByLabel('Mã PIN')).toHaveValue('');
+  // Khi mất mạng, Chromium báo ERR_INTERNET_DISCONNECTED còn Firefox báo không mở được websocket.
+  const offlineNoise = /net::ERR_INTERNET_DISCONNECTED|can.t establish a connection to the server at ws:/;
+  expect(offlineLogs.filter((message) => !offlineNoise.test(message))).toEqual([]);
 });
 
 test('laptop xếp đáp án như màn chiếu và chọn được bằng phím số', async ({
@@ -292,6 +303,8 @@ test('laptop xếp đáp án như màn chiếu và chọn được bằng phím 
   await expectAccessible(laptop);
   await shot(laptop, 'player-desktop');
 
+  // Phím số dùng được ngay khi vào câu, dù focus đang ở tiêu đề.
+  await expect(heading(laptop)).toBeFocused();
   await laptop.keyboard.press('2');
   await expect(thuy).toHaveAttribute('aria-pressed', 'true');
   await expect(laptop.getByText('Đã chốt! Chờ mọi người…')).toBeVisible();
@@ -312,6 +325,19 @@ test('laptop xếp đáp án như màn chiếu và chọn được bằng phím 
   // Điện thoại vẫn chỉ có thẻ kết quả gọn.
   await expect(heading(phone)).toHaveText('Trật lất!');
   await expect(phone.getByRole('list', { name: 'Đáp án' })).toBeHidden();
+});
+
+test('token hết hạn không xóa PIN từ QR của phòng đang mở', async ({ page: host, newPhone }) => {
+  const { pin, url } = await openRoom(host);
+  const phone = await newPhone();
+  await phone.addInitScript(() => localStorage.setItem('ogiday.token', '9'.repeat(64)));
+  await phone.goto(url);
+  await expect(phone.getByText('Phòng trước đã đóng.', { exact: true })).toBeVisible();
+  await expect(phone).toHaveURL(new RegExp(`[?&]pin=${pin}`));
+  await expect(phone.getByRole('button', { name: 'Đổi mã PIN' })).toBeVisible();
+  await phone.getByLabel('Tên của bạn').fill('Lan');
+  await phone.getByRole('button', { name: 'Vào chơi' }).click();
+  await expect(heading(phone)).toHaveText('Vào phòng rồi!');
 });
 
 test('mất mạng lúc chọn đáp án thì tự gửi khi có mạng lại', async ({ page: host, newPhone }) => {
@@ -388,7 +414,10 @@ test('server nhận lệnh vào phòng nhưng phản hồi bị mất: tải l�
   page: host,
   newPhone,
 }) => {
-  const { url } = await openRoom(host);
+  const { pin, url } = await openRoom(host);
+  const staleLink = new URL(url);
+  const stalePin = pin === '000000' ? '000001' : '000000';
+  staleLink.searchParams.set('pin', stalePin);
   const page = await newPhone({ desktop: true });
   // Bỏ cả ACK lẫn trạng thái phòng, để điện thoại không biết mình đã vào. Chỉ token lưu trước khi
   // gửi mới giúp vào lại đúng chỗ.
@@ -412,7 +441,9 @@ test('server nhận lệnh vào phòng nhưng phản hồi bị mất: tải l�
       ws.send(message);
     });
   });
-  await page.goto(url);
+  await page.goto(staleLink.href);
+  await page.getByRole('button', { name: 'Đổi mã PIN' }).click();
+  await page.getByLabel('Mã PIN').fill(pin);
   await page.getByLabel('Tên của bạn').fill('Vy');
   await page.getByRole('button', { name: 'Vào chơi' }).click();
   await expect(host.getByRole('heading', { name: '1 người đã vào' })).toBeVisible();
@@ -425,8 +456,12 @@ test('server nhận lệnh vào phòng nhưng phản hồi bị mất: tải l�
   blocking = false;
   await page.reload();
   await expect(heading(page)).toHaveText('Vào phòng rồi!');
+  await expect(page).toHaveURL(new RegExp(`[?&]pin=${pin}$`));
   await expect(host.getByRole('heading', { name: '1 người đã vào' })).toBeVisible();
   await expect(host.getByText('Vy')).toBeVisible();
+  await host.getByRole('button', { name: 'Mời Vy ra' }).click();
+  await expect(page.locator('.room-pin strong')).toHaveText(pin);
+  await expect(page.getByLabel('Tên của bạn')).toHaveValue('Vy');
 });
 
 test('gói đáp án bị mất thì chờ xác nhận và chỉ gửi lại từng lượt', async ({ page: host, newPhone }) => {

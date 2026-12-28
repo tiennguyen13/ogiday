@@ -48,7 +48,7 @@ pnpm backup                                # tạo backups/2026-12-31-094500, ch
 pnpm restore backups/2026-12-31-094500     # phải tắt server trước
 ```
 
-- `backup` chỉ chép ảnh mà bộ câu hỏi hoặc lịch sử tham chiếu. `restore` nâng cấp bản sao lưu trong thư mục tạm, kiểm tra dữ liệu câu hỏi và giải mã các ảnh WebP được tham chiếu, rồi sao lưu dữ liệu hiện tại trước khi thay. Nếu một ID ảnh trên máy đích có nội dung khác, lệnh dừng để giữ nguyên ảnh hiện có.
+- `backup` chỉ chép ảnh mà bộ câu hỏi hoặc lịch sử tham chiếu. `restore` nâng cấp bản sao lưu trong thư mục tạm, kiểm tra dữ liệu câu hỏi và giải mã các ảnh WebP được tham chiếu. Trước khi thay dữ liệu, lệnh giữ bản chụp của cơ sở dữ liệu đích và các ảnh còn trên máy, kể cả khi hiện trạng đã thiếu ảnh. Nếu một ID ảnh trên máy đích có nội dung khác, lệnh dừng để giữ nguyên ảnh hiện có.
 - Muốn chuyển sang máy khác thì chép thư mục sao lưu sang rồi chạy `pnpm restore`.
 - Bản sao lưu có câu hỏi, tên người chơi và mật khẩu đã băm. Đừng để ở nơi công khai.
 - Muốn lưu ra ổ khác: `pnpm backup /Volumes/USB`.

@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { access, chmod, copyFile, link, lstat, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
+import { access, chmod, copyFile, cp, link, lstat, mkdir, mkdtemp, readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import Database from 'better-sqlite3';
 import { readMigrationFiles } from 'drizzle-orm/migrator';
@@ -27,7 +27,11 @@ export function backupName(date = new Date()): string {
  * Sao lưu vào một thư mục mới. Chạy được khi server đang mở: SQLite tự chụp một bản nhất quán.
  * Chỉ chép ảnh được SQLite snapshot tham chiếu. Báo lỗi nếu ảnh biến mất giữa lúc sao lưu.
  */
-export async function backup(dataDir: string, parent: string, name = backupName()): Promise<string> {
+export function backup(dataDir: string, parent: string, name = backupName()): Promise<string> {
+  return snapshot(dataDir, parent, name, 'backup');
+}
+
+async function snapshot(dataDir: string, parent: string, name: string, mode: 'backup' | 'before-restore'): Promise<string> {
   const source = join(dataDir, DB_FILE);
   if (!(await exists(source))) throw new BackupError(`Chưa có dữ liệu trong ${dataDir}.`);
   const target = join(parent, name);
@@ -43,16 +47,25 @@ export async function backup(dataDir: string, parent: string, name = backupName(
       db.close();
     }
     const copy = new Database(join(target, DB_FILE));
-    let images: Map<string, string>;
+    let images: Map<string, string> | undefined;
     try {
       // Một file duy nhất, và không mang theo phiên đăng nhập đang mở.
       copy.pragma('journal_mode = DELETE');
       copy.exec('DELETE FROM host_sessions');
-      images = referencedImages(copy);
+      if (mode === 'backup') images = referencedImages(copy);
     } finally {
       copy.close();
     }
     await chmod(join(target, DB_FILE), 0o600);
+    if (!images) {
+      // Khi khôi phục, giữ ảnh còn lại của máy đích, kể cả khi một số ảnh được nhắc tới đã mất.
+      const uploads = uploadsDir(dataDir);
+      const info = await lstat(uploads).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (info) await cp(uploads, uploadsDir(target), { recursive: true });
+      return target;
+    }
     if (images.size) await mkdir(uploadsDir(target));
     for (const [image, record] of images) {
       const path = join(uploadsDir(dataDir), image);
@@ -87,7 +100,7 @@ export async function restore(source: string, dataDir: string, parent: string): 
     let saved: string | null = null;
     if (await exists(current)) {
       closeJournal(current);
-      saved = await backup(dataDir, parent, `${backupName()}-truoc-khi-khoi-phuc`);
+      saved = await snapshot(dataDir, parent, `${backupName()}-truoc-khi-khoi-phuc`, 'before-restore');
     }
     await installBackup(staging, dataDir, pendingImages);
     return saved;
